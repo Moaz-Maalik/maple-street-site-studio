@@ -1,0 +1,13 @@
+services:
+  site-studio:
+    build: .
+    ports:
+      - "8787:8787"
+    env_file:
+      - path: .env
+        required: false # the app runs without a key; only the assistant is off
+    volumes:
+      - site-studio-data:/data
+
+volumes:
+  site-studio-data:
