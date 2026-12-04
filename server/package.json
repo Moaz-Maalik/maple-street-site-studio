@@ -1,0 +1,21 @@
+{
+  "name": "@site-studio/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false --disable-warning=ExperimentalWarning src/index.ts",
+    "start": "tsx --disable-warning=ExperimentalWarning src/index.ts",
+    "eval": "tsx --disable-warning=ExperimentalWarning eval/run.ts"
+  },
+  "dependencies": {
+    "@site-studio/shared": "^0.1.0",
+    "express": "^5.3.0",
+    "openai": "^7.69.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "tsx": "^4.23.15"
+  }
+}

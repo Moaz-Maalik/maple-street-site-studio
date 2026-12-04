@@ -1,0 +1,30 @@
+{
+  "name": "site-studio",
+  "private": true,
+  "type": "module",
+  "description": "Site Studio: a schema-constrained website editor with an AI helper",
+  "workspaces": [
+    "shared",
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c blue,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "start": "npm run build && npm run serve",
+    "serve": "npm run start -w server",
+    "test": "vitest run",
+    "eval": "npm run eval -w server",
+    "typecheck": "tsc -p shared && tsc -p server && tsc -p client",
+    "reset-data": "node -e \"require('fs').rmSync('data',{recursive:true,force:true}); console.log('Deleted ./data. The sample page is re-created on next start.')\""
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  }
+}
