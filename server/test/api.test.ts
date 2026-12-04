@@ -1,0 +1,156 @@
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SAMPLE_PAGE_ID } from '@site-studio/shared';
+import type { CreateResponse } from '../src/ai/assistant';
+import { createApp } from '../src/app';
+import { call as toolCall, closeMondays, newStore, reply, scripted, text } from './helpers';
+
+const servers: { close: () => void }[] = [];
+afterEach(() => servers.splice(0).forEach((s) => s.close()));
+
+async function start(createResponse: CreateResponse | null = scripted(...closeMondays()).createResponse) {
+  const store = newStore();
+  const app = createApp({ store, createResponse });
+  const server = app.listen(0);
+  servers.push(server);
+  await new Promise((r) => server.once('listening', r));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/pages/${SAMPLE_PAGE_ID}`;
+  const call = async (method: string, path = '', body?: unknown) => {
+    const res = await fetch(base + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  return { store, call };
+}
+
+describe('HTTP API', () => {
+  it('saves manual ops and returns the new page and revision', async () => {
+    const { call } = await start();
+    const res = await call('POST', '/ops', {
+      ops: [{ op: 'move_section', sectionId: 'hours', toIndex: 1 }],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.page.version).toBe(2);
+    expect(res.body.revision.changes).toMatchObject([{ sectionId: 'hours', kind: 'moved' }]);
+  });
+
+  it('pages through history with ?before=<version>', async () => {
+    const { call } = await start();
+    for (const toIndex of [1, 2, 3]) await call('POST', '/ops', { ops: [{ op: 'move_section', sectionId: 'hours', toIndex }] });
+    const all = await call('GET', '/revisions');
+    expect(all.body.map((r: { version: number }) => r.version)).toEqual([4, 3, 2, 1]);
+    const older = await call('GET', '/revisions?before=3');
+    expect(older.body.map((r: { version: number }) => r.version)).toEqual([2, 1]);
+    expect((await call('GET', '/revisions?before=abc')).status).toBe(400);
+  });
+
+  it('rejects ops that break the schema with 422 and a readable message', async () => {
+    const { call } = await start();
+    const res = await call('POST', '/ops', {
+      ops: [{ op: 'update_section', sectionId: 'contact', props: { email: 'not-an-email' } }],
+    });
+    expect(res.status).toBe(422);
+    expect(res.body).toMatchObject({ code: 'validation' });
+    expect(res.body.error).toMatch(/email/i);
+  });
+
+  it('rejects malformed requests with 400', async () => {
+    const { call } = await start();
+    expect((await call('POST', '/ops', { ops: [{ op: 'paint_it_red' }] })).status).toBe(400);
+  });
+
+  it('runs a chat turn as one revision, then undoes it', async () => {
+    const { call } = await start();
+    const chat = await call('POST', '/chat', { message: 'We are closed Mondays now' });
+    expect(chat.status).toBe(200);
+    expect(chat.body.revision).toMatchObject({
+      source: 'assistant',
+      changes: [{ title: 'Opening hours', details: [{ label: 'Monday › Closed', before: 'No', after: 'Yes' }] }],
+    });
+    expect(chat.body.messages.map((m: any) => m.role)).toEqual(['user', 'assistant']);
+    expect(chat.body.messages[1].change.id).toBe(chat.body.revision.id);
+
+    const undo = await call('POST', `/revisions/${chat.body.revision.id}/undo`);
+    expect(undo.status).toBe(200);
+    expect(undo.body.page.doc.sections.find((s: any) => s.id === 'hours').props.days.monday.closed).toBe(false);
+
+    const messages = await call('GET', '/messages');
+    expect(messages.body[1].change.revertedByRevisionId).toBe(undo.body.revision.id);
+  });
+
+  it('returns 409 when an undo would lose later edits', async () => {
+    const { call } = await start();
+    const first = await call('POST', '/ops', { ops: [{ op: 'update_section', sectionId: 'about', props: { heading: 'A' } }] });
+    await call('POST', '/ops', { ops: [{ op: 'update_section', sectionId: 'about', props: { heading: 'B' } }] });
+    const res = await call('POST', `/revisions/${first.body.revision.id}/undo`);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('conflict');
+  });
+
+  it('replays an assistant turn onto edits made while it was thinking', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const script = scripted(...closeMondays()).createResponse;
+    const slow: CreateResponse = async (req) => {
+      await gate;
+      return script(req);
+    };
+    const { call } = await start(slow);
+    const chat = call('POST', '/chat', { message: 'We are closed Mondays now' });
+    await new Promise((r) => setTimeout(r, 30));
+    await call('POST', '/ops', { ops: [{ op: 'update_section', sectionId: 'about', props: { heading: 'Edited meanwhile' } }] });
+    release();
+    const res = await chat;
+    const doc = res.body.page.doc;
+    expect(doc.sections.find((s: any) => s.id === 'about').props.heading).toBe('Edited meanwhile');
+    expect(doc.sections.find((s: any) => s.id === 'hours').props.days.monday.closed).toBe(true);
+    expect(res.body.page.version).toBe(3);
+  });
+
+  it('only runs one assistant turn per page at a time', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const script = scripted(...closeMondays()).createResponse;
+    const slow: CreateResponse = async (req) => {
+      await gate;
+      return script(req);
+    };
+    const { call } = await start(slow);
+    const first = call('POST', '/chat', { message: 'We are closed Mondays now' });
+    await new Promise((r) => setTimeout(r, 30));
+    const second = await call('POST', '/chat', { message: 'And Tuesdays' });
+    expect(second.status).toBe(429);
+    release();
+    expect((await first).status).toBe(200);
+  });
+
+  it('reports the assistant as unavailable without a key, but manual editing works', async () => {
+    const { call } = await start(null);
+    expect((await call('POST', '/chat', { message: 'hi' })).status).toBe(503);
+    expect((await call('POST', '/ops', { ops: [{ op: 'remove_section', sectionId: 'photos' }] })).status).toBe(200);
+  });
+
+  it('turns model failures into a friendly 502 and stores nothing', async () => {
+    const { call } = await start(async () => {
+      throw new Error('network down');
+    });
+    const res = await call('POST', '/chat', { message: 'hi' });
+    expect(res.status).toBe(502);
+    expect(res.body.code).toBe('assistant_failed');
+    expect((await call('GET', '/messages')).body).toEqual([]);
+  });
+
+  it('records unsupported requests for the product team', async () => {
+    const { store, call } = await start(
+      scripted(
+        reply([toolCall('note_unsupported_request', { request: 'Change the font colour to purple' })]),
+        reply([text('That needs a developer, so I’ve passed it on.')]),
+      ).createResponse,
+    );
+    await call('POST', '/chat', { message: 'Can you change the font colour to purple?' });
+    expect(store.listUnsupportedRequests(SAMPLE_PAGE_ID)).toMatchObject([{ request: 'Change the font colour to purple' }]);
+  });
+});
