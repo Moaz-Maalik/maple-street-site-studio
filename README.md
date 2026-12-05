@@ -59,10 +59,29 @@ One repo with npm workspaces and three TypeScript packages:
 shared/   Code both sides run: the section catalog (zod schemas + form specs), the 4 page
           operations, page validation, the API types, and the sample page.
           The browser and the server import the same code, so they can never disagree.
-server/   Express API, SQLite storage with full revision history, "what changed" diffs and
-          selective undo (history/), and the assistant (ai/: prompt, tools, tool loop).
+server/   Express API, SQLite storage with full revision history, and the assistant (see below).
 client/   React (Vite) editor, organised by feature (see below).
 ```
+
+**Server layout.** A request goes routes → controller → service → model, and each layer only calls the one below it.
+
+```
+server/src/
+  index.ts        Starts the server: config, database, services, app
+  app.ts          Express set-up: JSON body, /api routes, the built client, error handler
+  routes/         URL → controller method
+  controllers/    The only code that sees req/res: check input, call a service, send JSON
+  validators/     zod schemas for each request's body, query and params
+  services/       Business rules, no Express and no SQL. page (commit), revision (history,
+                  undo, restore), assistant (one chat turn)
+  models/         One file per table: the row type and its SQL. The only code with SQL
+  db/             Connection, transactions, migrations, the sample page seed
+  ai/             The OpenAI call, system prompt, tools and the tool loop
+  middlewares/    The error handler
+  lib/            Small helpers: errors, request parsing, logging, diff ("what changed"), revert (selective undo)
+```
+
+The page, section and op types are not in `models/`. They live in `shared/`, because the browser and the assistant use them too.
 
 **Client layout.** Features never import each other; `app/` is where they're put together.
 

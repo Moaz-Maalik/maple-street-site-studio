@@ -15,6 +15,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 7 | Remove the two `CREATE INDEX` lines from the schema | server | **Done** |
 | 8 | Move the server-only files out of `shared/` (`diff`, `revert`) | shared, server | **Done** |
 | 9 | Restructure the client by feature, add a UI kit, put each kind of state in the right place | client | **Done** |
+| 10 | Split the server into routes, controllers, services and models | server | **Done** |
 
 ---
 
@@ -139,3 +140,27 @@ Moving them makes the rule easy to state in an interview: *shared = the schema, 
 - Section views are one file per type (`features/page/sections/`).
 - CSS is split per layer: global, layout, UI kit, and one file per feature.
 - No ESLint rule enforces the import boundary yet (the repo has no ESLint set-up). That's the next step; for now it's checked by hand.
+
+## 10. Split the server into routes, controllers, services and models
+
+**Why:** Two files did almost everything.
+- `app.ts` (179 lines) set up Express, held all 7 routes, checked input, contained the chat's business logic (the one-turn-per-page lock, chat history, calling the model, "your page changed while I was working"), served the client and handled errors.
+- `store.ts` (279 lines) was one class mixing SQL for four tables with business rules (commit, undo, restore).
+
+**Done:** the common Express layout, routes → controllers → services → models (see the README).
+
+| Layer | Job | Rule |
+|---|---|---|
+| `routes/` | URL → controller method | Nothing else |
+| `controllers/` | Check input with `validators/`, call a service, send JSON | The only code that sees `req`/`res` |
+| `services/` | Business rules: commit, undo/restore, a chat turn | No Express, no SQL; owns transactions |
+| `models/` | One file per table: row type + SQL | The only code with SQL |
+
+- Dependencies are passed in by hand (`createServices({ db, createResponse, log })`), no DI library. Tests pass a scripted model the same way.
+- Domain types (page, sections, ops) stay in `shared/`; `models/` is only the database side.
+- `app.ts` is now 28 lines; the largest service is about 100.
+- Behaviour is unchanged: same routes and responses, all 54 tests pass (moved to `test/services/`, `test/ai/`, `test/lib/`), and the eval is 10/10.
+- Small improvement on the way: listing history no longer loads every revision's full page snapshot, only the columns it shows.
+
+**Changed from the proposal:** there's no `validate` middleware. Express 5 makes `req.query` read-only, and middleware-checked input loses its types in the controller. Instead each controller calls `parse(schema, req.body)` (one line, fully typed), and bad input still becomes a 400 in one place.
+

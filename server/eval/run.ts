@@ -7,10 +7,10 @@
  * Nothing is saved: each case runs runAssistant on a fresh copy of the sample page.
  */
 import { applyOps, samplePage, type PageDoc, type Section } from '@site-studio/shared';
-import { runAssistant, type CreateResponse } from '../src/ai/assistant';
-import { createOpenAICaller } from '../src/ai/openai';
+import { runAssistant, type CreateResponse } from '../src/ai/tool-loop';
+import { createOpenAICaller } from '../src/ai/openai.client';
 import { loadConfig } from '../src/config';
-import { diffDocs } from '../src/history/diff';
+import { diffDocs } from '../src/lib/diff';
 
 interface Outcome {
   before: PageDoc;

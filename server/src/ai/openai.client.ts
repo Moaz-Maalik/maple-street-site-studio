@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 import type { Effort } from '../config';
-import type { CreateResponse } from './assistant';
+import type { CreateResponse } from './tool-loop';
 
 /**
  * The real model call, via OpenAI's Responses API (Chat Completions doesn't

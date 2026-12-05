@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { samplePage } from '@site-studio/shared';
-import { MAX_ROUNDS, runAssistant } from '../src/ai/assistant';
-import { call, closeMondays, refusal, reply, scripted, text } from './helpers';
+import { MAX_ROUNDS, runAssistant } from '../../src/ai/tool-loop';
+import { call, closeMondays, refusal, reply, scripted, text } from '../helpers';
 
 const input = (message: string) => ({ businessName: 'Maple Street Bakery', doc: samplePage(), history: [], message });
 const outputsOf = (request: { input: unknown[] }) =>

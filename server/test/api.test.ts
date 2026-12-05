@@ -1,16 +1,16 @@
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SAMPLE_PAGE_ID } from '@site-studio/shared';
-import type { CreateResponse } from '../src/ai/assistant';
+import type { CreateResponse } from '../src/ai/tool-loop';
 import { createApp } from '../src/app';
-import { call as toolCall, closeMondays, newStore, reply, scripted, text } from './helpers';
+import { call as toolCall, closeMondays, reply, setup, scripted, text } from './helpers';
 
 const servers: { close: () => void }[] = [];
 afterEach(() => servers.splice(0).forEach((s) => s.close()));
 
 async function start(createResponse: CreateResponse | null = scripted(...closeMondays()).createResponse) {
-  const store = newStore();
-  const app = createApp({ store, createResponse });
+  const { services, models } = setup({ createResponse });
+  const app = createApp({ services });
   const server = app.listen(0);
   servers.push(server);
   await new Promise((r) => server.once('listening', r));
@@ -23,7 +23,7 @@ async function start(createResponse: CreateResponse | null = scripted(...closeMo
     });
     return { status: res.status, body: (await res.json()) as any };
   };
-  return { store, call };
+  return { models, call };
 }
 
 describe('HTTP API', () => {
@@ -144,13 +144,13 @@ describe('HTTP API', () => {
   });
 
   it('records unsupported requests for the product team', async () => {
-    const { store, call } = await start(
+    const { models, call } = await start(
       scripted(
         reply([toolCall('note_unsupported_request', { request: 'Change the font colour to purple' })]),
         reply([text('That needs a developer, so I’ve passed it on.')]),
       ).createResponse,
     );
     await call('POST', '/chat', { message: 'Can you change the font colour to purple?' });
-    expect(store.listUnsupportedRequests(SAMPLE_PAGE_ID)).toMatchObject([{ request: 'Change the font colour to purple' }]);
+    expect(models.unsupportedRequests.listByPage(SAMPLE_PAGE_ID)).toMatchObject([{ request: 'Change the font colour to purple' }]);
   });
 });

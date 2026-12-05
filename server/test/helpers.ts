@@ -1,13 +1,17 @@
 import type OpenAI from 'openai';
-import { SAMPLE_BUSINESS_NAME, SAMPLE_PAGE_ID, samplePage } from '@site-studio/shared';
-import type { AssistantRequest, CreateResponse } from '../src/ai/assistant';
-import { openDb } from '../src/db';
-import { PageStore } from '../src/store';
+import type { AssistantRequest, CreateResponse } from '../src/ai/tool-loop';
+import { openDb } from '../src/db/connection';
+import { seedSamplePage } from '../src/db/seed';
+import { silentLog } from '../src/lib/logger';
+import { createModels } from '../src/models';
+import { createServices } from '../src/services';
 
-export function newStore(file = ':memory:') {
-  const store = new PageStore(openDb(file));
-  store.ensurePage(SAMPLE_PAGE_ID, SAMPLE_BUSINESS_NAME, samplePage());
-  return store;
+/** A seeded database with the services on top. `models` is for checking what was saved. */
+export function setup({ file = ':memory:', createResponse = null }: { file?: string; createResponse?: CreateResponse | null } = {}) {
+  const db = openDb(file);
+  const services = createServices({ db, createResponse, log: silentLog });
+  seedSamplePage(services.pageService);
+  return { ...services, services, models: createModels(db) };
 }
 
 type Item =

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyOp, applyOps, samplePage } from '@site-studio/shared';
-import { describeChanges, diffDocs, summarizeChanges } from '../src/history/diff';
-import { revertChange } from '../src/history/revert';
+import { describeChanges, diffDocs, summarizeChanges } from '../../src/lib/diff';
+import { revertChange } from '../../src/lib/revert';
 
 describe('diffDocs', () => {
   it('reports a single move as one moved section, not every shifted one', () => {

@@ -48,7 +48,7 @@ It's **one repo**: an npm-workspaces monorepo with a single `npm install`. There
 | Package | What's in it | Why it's separate |
 |---|---|---|
 | **`shared/`** | Only code both sides run: section catalog (zod schemas), the 4 operations and `applyOp()`, page validation, API types, sample page | Front end and server must agree **exactly** on what a valid page is. One copy, imported by both, so the browser can apply an edit instantly (optimistic) and the server re-checks it the same way. No duplication, no drift. |
-| **`server/`** | Express API, SQLite storage, revision history with "what changed" diffs and selective undo, the AI assistant loop | The API key must never reach the browser. Saving has to happen on the server so work survives (and so a phone and a laptop see the same page). |
+| **`server/`** | Express API in layers (routes → controllers → services → models), SQLite storage, revision history with "what changed" diffs and selective undo, the AI assistant loop | The API key must never reach the browser. Saving has to happen on the server so work survives (and so a phone and a laptop see the same page). |
 | **`client/`** | React app (Vite), organised by feature (page, editor, assistant, history) with a small UI kit; TanStack Query for server data, Zustand for toasts and highlight | The brief requires React. |
 
 Everything is TypeScript.

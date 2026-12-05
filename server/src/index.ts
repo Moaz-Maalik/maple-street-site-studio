@@ -1,24 +1,21 @@
-import { SAMPLE_BUSINESS_NAME, SAMPLE_PAGE_ID, samplePage } from '@site-studio/shared';
-import { createOpenAICaller } from './ai/openai';
+import { createOpenAICaller } from './ai/openai.client';
 import { createApp } from './app';
 import { loadConfig } from './config';
-import { openDb } from './db';
-import { PageStore } from './store';
+import { openDb } from './db/connection';
+import { seedSamplePage } from './db/seed';
+import { consoleLog } from './lib/logger';
+import { createServices } from './services';
 
 const config = loadConfig();
-const store = new PageStore(openDb(config.databasePath));
-store.ensurePage(SAMPLE_PAGE_ID, SAMPLE_BUSINESS_NAME, samplePage());
 
 const createResponse = config.openaiApiKey
   ? createOpenAICaller({ apiKey: config.openaiApiKey, model: config.model, effort: config.effort })
   : null;
 
-const app = createApp({
-  store,
-  createResponse,
-  clientDist: config.clientDist,
-  log: (message, extra) => console.error(`[site-studio] ${message}`, extra ?? ''),
-});
+const services = createServices({ db: openDb(config.databasePath), createResponse, log: consoleLog });
+seedSamplePage(services.pageService);
+
+const app = createApp({ services, clientDist: config.clientDist, log: consoleLog });
 
 app.listen(config.port, () => {
   const assistant = createResponse

@@ -1,14 +1,10 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-
 /**
- * Ordered migrations; PRAGMA user_version tracks how many have run.
+ * Database migrations, run in order. Never edit one that has shipped; add a new one.
  *
- * No secondary indexes yet: at one page they make no difference. With real data
- * volume, add indexes on revisions(reverts_revision_id) and chat_messages(page_id, id).
+ * No secondary indexes yet: with one page they make no difference. With real data,
+ * add indexes on revisions(reverts_revision_id) and chat_messages(page_id, id).
  */
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
   CREATE TABLE pages (
     id          TEXT PRIMARY KEY,
@@ -46,35 +42,3 @@ const MIGRATIONS: string[] = [
   );
   `,
 ];
-
-export type Db = DatabaseSync;
-
-export function openDb(file: string): Db {
-  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
-  migrate(db);
-  return db;
-}
-
-function migrate(db: Db) {
-  const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
-  for (let v = row.user_version; v < MIGRATIONS.length; v++) {
-    transaction(db, () => {
-      db.exec(MIGRATIONS[v]!);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
-    });
-  }
-}
-
-export function transaction<T>(db: Db, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn();
-    db.exec('COMMIT');
-    return result;
-  } catch (error) {
-    db.exec('ROLLBACK');
-    throw error;
-  }
-}
