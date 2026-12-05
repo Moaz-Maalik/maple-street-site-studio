@@ -1,8 +1,5 @@
 /**
  * Database migrations, run in order. Never edit one that has shipped; add a new one.
- *
- * No secondary indexes yet: with one page they make no difference. With real data,
- * add indexes on revisions(reverts_revision_id) and chat_messages(page_id, id).
  */
 export const MIGRATIONS: string[] = [
   `
@@ -40,5 +37,16 @@ export const MIGRATIONS: string[] = [
     request     TEXT NOT NULL,
     created_at  TEXT NOT NULL
   );
+  `,
+
+  // Indexes for the lookups the app makes. revisions(page_id, version) is already
+  // covered by the UNIQUE constraint above, and every `id` is the primary key.
+  `
+  -- "Has this change been undone?", asked for every change shown in history and chat.
+  CREATE INDEX revisions_by_reverted_revision ON revisions (reverts_revision_id);
+  -- The latest chat messages for a page.
+  CREATE INDEX chat_messages_by_page ON chat_messages (page_id, id);
+  -- Unsupported requests for a page, newest first.
+  CREATE INDEX unsupported_requests_by_page ON unsupported_requests (page_id, id);
   `,
 ];

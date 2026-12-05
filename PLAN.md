@@ -163,7 +163,7 @@ Decisions:
 ## 9. What changes at thousands of businesses (for the write-up)
 
 - **Tenancy:** add auth and a `business_id` on every row; pages are already keyed by id.
-- **Storage:** Postgres instead of SQLite, with indexes on the lookup columns (none yet: no difference at one page). Revisions become ops plus periodic snapshots instead of a full snapshot each time. Old history is compacted or archived.
+- **Storage:** Postgres instead of SQLite, keeping the same indexes on the lookup columns. Revisions become ops plus periodic snapshots instead of a full snapshot each time. Old history is compacted or archived.
 - **Schema evolution:** a section-type registry with versions and migrations (`schemaVersion` is already there). Per-business enabling of section types.
 - **AI cost and safety:** per-business rate limits and token budgets, prompt caching (system prompt and tools are already static so they cache), usage metering, and a moderation pass on generated public copy.
 - **Concurrency:** today it's "replay ops on the latest version", and the "one assistant turn per page" lock lives in memory (one server process). With several processes it moves to the database or Redis. Real multi-device editing would need per-section locking or merging (CRDT only if live co-editing is needed).
@@ -189,7 +189,7 @@ Decisions:
 1. **`shared/`**: each op, including the failures (unknown type, unknown field, bad time, second header, out-of-range move), and deep-merge behaviour.
 2. **`server/`**: diff and "what changed" text, selective undo including the conflict case, history pagination; the assistant loop with scripted model responses: a valid edit becomes one revision; an invalid tool call becomes an error that's fed back and retried; an unsupported request is logged with no page change; the round limit is respected. API tests for saving, undo, restore, the conflict response, and data surviving a server restart.
 3. **Browser**: drive the real app in Chrome (desktop and phone widths). Edit, add, reorder, delete then undo, assistant change then undo, restore from history, reload and confirm everything is still there.
-4. `npm run typecheck` and `npm test` pass (54 tests).
+4. `npm run typecheck` and `npm test` pass (62 tests).
 5. **Eval** (`npm run eval`): 10 real owner requests against the real model, each checked on the resulting page. 10/10 pass.
 
 ---

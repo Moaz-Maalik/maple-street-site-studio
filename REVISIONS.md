@@ -17,6 +17,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 9 | Restructure the client by feature, add a UI kit, put each kind of state in the right place | client | **Done** |
 | 10 | Split the server into routes, controllers, services and models | server | **Done** |
 | 11 | Split the section catalog into one file per type | shared | **Done** |
+| 12 | Add the database indexes back, as a new migration | server | **Done** |
 
 ---
 
@@ -94,6 +95,8 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 - Run it whenever the prompt, model or effort changes.
 
 ## 7. Remove the two `CREATE INDEX` lines
+
+**Later reversed:** see item 12.
 
 **Why:** They're simpler to explain without them, and they make no difference at take-home scale. Add a comment in `db.ts` that indexes on `revisions(reverts_revision_id)` and `chat_messages(page_id, id)` come back when there's real data volume.
 
@@ -180,4 +183,22 @@ Moving them makes the rule easy to state in an interview: *shared = the schema, 
 **Checked:** every import is still `from '@site-studio/shared'`, so no client or server code changed. Typecheck and the 54 tests pass. The AI system prompt, every section's JSON schema, defaults and fields, the sample page and the list of exports are byte-for-byte identical before and after.
 
 Adding a section type is now: a new file in `shared/src/sections/`, one line in `sections/index.ts`, and one view in `client/src/features/page/sections/`.
+
+## 12. Add the database indexes back, as a new migration
+
+**Why:** Item 7 removed them to keep things simple, but without them three lookups read the whole table. That's invisible with one page and wrong for a real product, and an index costs one line.
+
+**Done:** a second migration in [server/src/db/migrations.ts](server/src/db/migrations.ts). It's a new migration rather than an edit to the first one, so databases that already exist pick it up on the next start.
+
+| Index | Used for |
+|---|---|
+| `revisions_by_reverted_revision (reverts_revision_id)` | "Has this change been undone?", asked for every change shown in history and chat |
+| `chat_messages_by_page (page_id, id)` | The latest chat messages for a page |
+| `unsupported_requests_by_page (page_id, id)` | A page's unsupported requests, newest first |
+
+No other index is needed: `revisions (page_id, version)` is already covered by its `UNIQUE` constraint, and every `id` is the primary key.
+
+**Checked:**
+- New tests ([server/test/db/migrations.test.ts](server/test/db/migrations.test.ts)): every query the models make is answered through an index (checked with `EXPLAIN QUERY PLAN`), and an existing version-1 database gets the indexes and keeps its data. Without the migration, exactly those tests fail. 62 tests pass.
+- The real database upgraded to version 2 on restart, with its history intact.
 

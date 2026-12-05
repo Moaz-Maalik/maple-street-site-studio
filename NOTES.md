@@ -21,7 +21,7 @@
 
 ## What I left out
 
-Login, publishing and image uploads (per the brief); themes, fonts and styling (code-only on purpose); rich text inside paragraphs; streaming chat replies; live co-editing; a second model provider (the model sits behind one function); database indexes (no difference at this size); a browser end-to-end test suite (see below).
+Login, publishing and image uploads (per the brief); themes, fonts and styling (code-only on purpose); rich text inside paragraphs; streaming chat replies; live co-editing; a second model provider (the model sits behind one function); a browser end-to-end test suite (see below).
 
 ## With another week
 
@@ -39,10 +39,10 @@ Login, publishing and image uploads (per the brief); themes, fonts and styling (
 
 ## How I used AI tools
 
-I used Claude to brainstorm first, then made the main decision myself: fix the system's constraints before writing any code. Letting the AI generate front-end code freely wasn't an option, so the schema comes first, and the owner designs her site within it. I gave Claude that system design. It built the boilerplate and the first version, then I reviewed the code and pushed back on the design where I disagreed. For example, I replaced its single hand-built state store with TanStack Query, split both the front end and the back end into clear layers, removed endpoints and code that weren't needed, and kept things simple where it had over-built (database indexes, for one). I also asked how to measure whether the assistant is any good, which led to the eval set.
+I used Claude to brainstorm first, then made the main decision myself: fix the system's constraints before writing any code. Letting the AI generate front-end code freely wasn't an option, so the schema comes first, and the owner designs her site within it. I gave Claude that system design. It built the boilerplate and the first version, then I reviewed the code and pushed back on the design where I disagreed. For example, I replaced its single hand-built state store with TanStack Query, split both the front end and the back end into clear layers, and removed endpoints and code that weren't needed. I also asked how to measure whether the assistant is any good, which led to the eval set.
 
 ## How I convinced myself it works
 
-- **54 automated tests** (`npm test`) cover the four operations and their failure cases, the change history and undo, the assistant loop (with a scripted model), and the HTTP API.
+- **62 automated tests** (`npm test`) cover the four operations and their failure cases, the change history and undo, the assistant loop (with a scripted model), the HTTP API, and that every database lookup uses an index.
 - **Tested by hand in a real browser** at desktop and phone sizes.
 - **An eval against the real model** (`npm run eval`): 10 real owner requests, each checked on the resulting page. 10/10 pass on `gpt-5.5`, about 3 s per request.
