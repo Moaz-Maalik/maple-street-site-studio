@@ -17,11 +17,16 @@ export function Canvas({ doc, activeId, onEdit, onAdd }: Props) {
   const highlight = useHighlight((s) => s.highlight);
   const refs = useRef(new Map<string, HTMLDivElement>());
 
-  // Scroll to the first highlighted section.
+  // Scroll to the first highlighted section, once per highlight. A section the assistant
+  // just added can arrive a render after the highlight, so wait for it to be on the page.
+  const scrolledFor = useRef<number | null>(null);
   useEffect(() => {
-    const id = highlight?.ids.find((i) => refs.current.has(i));
-    if (id) refs.current.get(id)!.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [highlight]);
+    if (!highlight || scrolledFor.current === highlight.key) return;
+    const id = highlight.ids.find((i) => refs.current.has(i));
+    if (!id) return;
+    scrolledFor.current = highlight.key;
+    refs.current.get(id)!.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [highlight, doc]);
 
   // Keep the section being edited at the top of the view: when the editor opens, and
   // each time it's moved up or down. At the top it also stays clear of the phone's edit sheet.
