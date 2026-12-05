@@ -1,4 +1,5 @@
-import { PAGE_SCHEMA_VERSION, type PageDoc } from './page';
+/** The sample bakery page: seeded on first run, and used by tests and the eval. */
+import { PAGE_SCHEMA_VERSION, type PageDoc } from '../page';
 
 export const SAMPLE_PAGE_ID = 'maple-street-bakery';
 export const SAMPLE_BUSINESS_NAME = 'Maple Street Bakery';

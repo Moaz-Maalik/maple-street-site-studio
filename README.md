@@ -56,8 +56,9 @@ npm run typecheck   # all three packages
 One repo with npm workspaces and three TypeScript packages:
 
 ```
-shared/   Code both sides run: the section catalog (zod schemas + form specs), the 4 page
-          operations, page validation, the API types, and the sample page.
+shared/   Code both sides run: the section catalog (sections/, one file per type: zod schema
+          + form fields), the 4 page operations (ops.ts), page validation (page.ts),
+          the API types (api.ts), and the sample page (fixtures/).
           The browser and the server import the same code, so they can never disagree.
 server/   Express API, SQLite storage with full revision history, and the assistant (see below).
 client/   React (Vite) editor, organised by feature (see below).
@@ -114,7 +115,7 @@ Every change, manual or AI, goes through the same `applyOp()` and is re-validate
 
 ### Adding a new kind of section (developer task)
 
-1. Add an entry to `sectionDefinitions` in [shared/src/sections.ts](shared/src/sections.ts): zod schema, defaults, form fields, label and description.
+1. Add a file in [shared/src/sections/](shared/src/sections/) (copy `banner.ts`): zod schema, defaults, form fields, label and description. List it in `sectionDefinitions` in `sections/index.ts`.
 2. Add a component for it in [client/src/features/page/sections/](client/src/features/page/sections/) and register it in `index.tsx`. The build fails until you do.
 
 The edit form, the "add section" picker, validation, change descriptions and the assistant's catalog and tools all update automatically.

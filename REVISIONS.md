@@ -16,6 +16,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 8 | Move the server-only files out of `shared/` (`diff`, `revert`) | shared, server | **Done** |
 | 9 | Restructure the client by feature, add a UI kit, put each kind of state in the right place | client | **Done** |
 | 10 | Split the server into routes, controllers, services and models | server | **Done** |
+| 11 | Split the section catalog into one file per type | shared | **Done** |
 
 ---
 
@@ -163,4 +164,20 @@ Moving them makes the rule easy to state in an interview: *shared = the schema, 
 - Small improvement on the way: listing history no longer loads every revision's full page snapshot, only the columns it shows.
 
 **Changed from the proposal:** there's no `validate` middleware. Express 5 makes `req.query` read-only, and middleware-checked input loses its types in the controller. Instead each controller calls `parse(schema, req.body)` (one line, fully typed), and bad input still becomes a 400 in one place.
+
+## 11. Split the section catalog into one file per type
+
+**Why:** `shared/` was already small (about 790 lines) and mostly well-shaped. The one real problem was `sections.ts`: 341 lines holding the field types, the shared schema pieces, all 7 section types and the list of types. That file is where the app is extended, yet adding a section meant editing the middle of it, while the client already had one file per section view.
+
+**Done:**
+- `sections/`: one file per type (`hero.ts`, `text.ts`, `menu.ts`, `gallery.ts`, `hours.ts`, `contact.ts`, `banner.ts`), plus `define.ts` (`SectionDefinition`, `FieldSpec`), `schema-helpers.ts` (`text()`, `requiredText()`, `time`, `headingField`) and `index.ts` (the list of types and its helpers).
+- `errors.ts`: `ValidationError` and the zod error formatting, moved out of `page.ts`.
+- Renamed `util.ts` to `utils.ts` and `sample.ts` to `fixtures/sample-page.ts`.
+- `page.ts`, `ops.ts` and `api.ts` stay single files: a folder for one file adds nesting without grouping anything.
+
+**Not done:** splitting `shared/` into several packages, or subpath exports (`@site-studio/shared/sections`). Both suit large monorepos; here they'd add set-up for no gain.
+
+**Checked:** every import is still `from '@site-studio/shared'`, so no client or server code changed. Typecheck and the 54 tests pass. The AI system prompt, every section's JSON schema, defaults and fields, the sample page and the list of exports are byte-for-byte identical before and after.
+
+Adding a section type is now: a new file in `shared/src/sections/`, one line in `sections/index.ts`, and one view in `client/src/features/page/sections/`.
 

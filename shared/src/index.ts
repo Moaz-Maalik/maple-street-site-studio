@@ -1,6 +1,7 @@
 export * from './sections';
 export * from './page';
 export * from './ops';
-export * from './sample';
-export * from './util';
+export * from './errors';
+export * from './utils';
+export * from './fixtures/sample-page';
 export type * from './api';

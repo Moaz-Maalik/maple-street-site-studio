@@ -1,7 +1,7 @@
 /**
  * How each section type looks on the site: one component per type.
  * The `views` map is typed over every section type in the catalog, so adding a
- * type in shared/src/sections.ts fails the build until it has a view here.
+ * type in shared/src/sections/ fails the build until it has a view here.
  */
 import type { JSX } from 'react';
 import type { PropsOf, Section, SectionType } from '@site-studio/shared';

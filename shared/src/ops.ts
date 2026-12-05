@@ -3,17 +3,16 @@
  * both go through applyOp(), so they share one set of rules.
  */
 import { z } from 'zod';
+import { ValidationError, formatIssues } from './errors';
 import {
   MAX_SECTIONS,
-  ValidationError,
   countOfType,
-  formatIssues,
   sectionIdSchema,
   validateSectionProps,
   type PageDoc,
 } from './page';
 import { SECTION_TYPES, getDefinition, type Section } from './sections';
-import { clamp, deepEqual, deepMerge, randomId } from './util';
+import { clamp, deepEqual, deepMerge, randomId } from './utils';
 
 const propsPatch = z.record(z.string(), z.unknown());
 
