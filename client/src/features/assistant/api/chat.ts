@@ -55,9 +55,12 @@ export function useSendMessage() {
       }
     },
     onError: (error, _text, context) => {
+      // Drop the temporary message, then reload the chat: if the assistant failed, the
+      // server has kept her message and saved a reply saying so.
       queryClient.setQueryData<ChatPages>(queryKeys.messages, (pages) =>
         updateLatest(pages, (latest) => latest.filter((m) => m.id !== context?.tempId)),
       );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.messages });
       toast.error(errorMessage(error));
     },
   });

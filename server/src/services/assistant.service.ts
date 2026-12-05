@@ -23,6 +23,8 @@ import type { RevisionService } from './revision.service';
 /** How many earlier messages the model sees. */
 const HISTORY_TURNS = 10;
 export const MESSAGES_PAGE_SIZE = 50;
+/** Saved as the reply when the model call fails, so her message isn't left unanswered. */
+const FAILED_REPLY = 'Sorry, I couldn’t make that change because something went wrong on my side. Nothing on your page was changed. Please try again.';
 
 interface Deps {
   models: Pick<Models, 'messages' | 'unsupportedRequests'>;
@@ -55,16 +57,18 @@ export function createAssistantService({ models, pageService, revisionService, c
 
     busyPages.add(pageId);
     try {
+      // History first, so the model doesn't see her new message twice.
+      const history = recentHistory(pageId);
+      // Save her message before calling the model, so it's kept even if the turn fails.
+      const mine = messages.insert(pageId, { role: 'user', text: message });
+
       let result;
       try {
-        result = await runAssistant(createResponse, {
-          businessName: page.name,
-          doc: page.doc,
-          history: recentHistory(pageId),
-          message,
-        });
+        result = await runAssistant(createResponse, { businessName: page.name, doc: page.doc, history, message });
       } catch (error) {
         log('assistant call failed', error);
+        // A reply in the chat says what happened (the toast gives the exact reason).
+        messages.insert(pageId, { role: 'assistant', text: FAILED_REPLY });
         throw new HttpError(502, 'assistant_failed', describeModelError(error));
       }
 
@@ -80,7 +84,6 @@ export function createAssistantService({ models, pageService, revisionService, c
       }
 
       for (const request of result.unsupported) unsupportedRequests.insert(pageId, request);
-      const mine = messages.insert(pageId, { role: 'user', text: message });
       const answer = messages.insert(pageId, { role: 'assistant', text: reply, revisionId: saved.revision?.id });
 
       return {

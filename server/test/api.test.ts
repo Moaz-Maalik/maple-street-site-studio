@@ -153,14 +153,35 @@ describe('HTTP API', () => {
     expect((await call('POST', '/ops', { ops: [{ op: 'remove_section', sectionId: 'photos' }] })).status).toBe(200);
   });
 
-  it('turns model failures into a friendly 502 and stores nothing', async () => {
+  it('turns model failures into a friendly 502, keeping her message and changing nothing', async () => {
     const { call } = await start(async () => {
       throw new Error('network down');
     });
-    const res = await call('POST', '/chat', { message: 'hi' });
+    const res = await call('POST', '/chat', { message: 'We are closed Mondays now' });
     expect(res.status).toBe(502);
     expect(res.body.code).toBe('assistant_failed');
-    expect((await call('GET', '/messages')).body).toEqual([]);
+    const messages = (await call('GET', '/messages')).body;
+    expect(messages.map((m: any) => [m.role, m.change])).toEqual([['user', null], ['assistant', null]]);
+    expect(messages[0].text).toBe('We are closed Mondays now');
+    expect(messages[1].text).toMatch(/something went wrong/);
+    expect((await call('GET', '')).body.version).toBe(1);
+  });
+
+  it('saves her message before the assistant answers, and sends it to the model once', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { createResponse, requests } = scripted(...closeMondays());
+    const { call } = await start(async (req) => {
+      await gate;
+      return createResponse(req);
+    });
+    const chat = call('POST', '/chat', { message: 'We are closed Mondays now' });
+    await new Promise((r) => setTimeout(r, 30));
+    // While the model is still thinking, her message is already saved.
+    expect((await call('GET', '/messages')).body.map((m: any) => m.text)).toEqual(['We are closed Mondays now']);
+    release();
+    expect((await chat).body.newMessages.map((m: any) => m.role)).toEqual(['user', 'assistant']);
+    expect(JSON.stringify(requests[0]!.input).split('We are closed Mondays now').length - 1).toBe(1);
   });
 
   it('records unsupported requests for the product team', async () => {

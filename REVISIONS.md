@@ -20,6 +20,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 12 | Add the database indexes back, as a new migration | server | **Done** |
 | 13 | Fix the N+1 queries when listing chat messages and history | server | **Done** |
 | 14 | Paginate the chat messages | server, client | **Done** |
+| 15 | Save her chat message before calling the assistant | server, client | **Done** |
 
 ---
 
@@ -236,4 +237,16 @@ It took about 2 ms on SQLite, which runs inside the server process. On Postgres 
 - Client: the chat is an infinite query with a "Load earlier messages" button. A reply is added to the messages already loaded, so earlier pages stay. The chat scrolls to the bottom when a new message arrives, but not when earlier ones load above.
 
 **Checked:** an API test pages through 120 messages (50, 50, 20, in order). In the browser with 120 messages: 50 on load, then 100, then all 120 with the button gone, in order. A real assistant reply was added at the bottom with no duplicate, and after Undo all 122 stayed loaded with the card showing "Undone". 66 tests pass.
+
+## 15. Save her chat message before calling the assistant
+
+**Why:** Her message was only saved after the assistant succeeded (a test even checked that a failure "stores nothing"). The chat panel put the text back in the message box after a failure, but nothing was saved, so it was lost if she reloaded or the server restarted during the 3–10 s model call. Reloading while the assistant was still working also hid her message until the reply came.
+
+**Done:**
+- Her message is saved before the model is called. The chat history for the model is read first, so it doesn't see the new message twice.
+- If the model call fails, a short reply is saved ("Sorry, I couldn't make that change… Nothing on your page was changed."), so the chat shows what happened and the history keeps question/answer pairs. The API still returns 502 with the exact reason, shown as a toast.
+- Client: after an error, the chat is reloaded so the saved messages appear. Her text is still put back in the message box for a quick retry.
+- Requests refused before anything starts (assistant off, busy, empty message) save nothing, as before.
+
+**Checked:** new API tests check that her message is saved while the model is still thinking, that the model sees it once, and that a failure keeps her message plus the failure reply and leaves the page unchanged. Both fail on the old code. In the browser with an invalid API key: both messages shown, the toast gives the reason, the text is back in the box, the page is unchanged, and the messages are still there after a reload. 67 tests pass.
 
