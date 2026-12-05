@@ -18,7 +18,7 @@ export function createServices({ db, createResponse, log }: Deps) {
   const models = createModels(db);
   const pageService = createPageService({ db, models });
   const revisionService = createRevisionService({ models, pageService });
-  const assistantService = createAssistantService({ models, pageService, revisionService, createResponse, log });
+  const assistantService = createAssistantService({ db, models, pageService, revisionService, createResponse, log });
   return { pageService, revisionService, assistantService };
 }
 

@@ -3,6 +3,7 @@
  *
  * The whole turn is saved as ONE revision (one Undo). Its ops are re-applied to
  * the latest page, so edits the owner made while the model was thinking are kept.
+ * The edits and the reply are saved together, so a turn is never half-saved.
  */
 import {
   ValidationError,
@@ -13,6 +14,7 @@ import {
 } from '@site-studio/shared';
 import { describeModelError } from '../ai/openai.client';
 import { runAssistant, type CreateResponse, type HistoryTurn } from '../ai/tool-loop';
+import { transaction, type Db } from '../db/connection';
 import { HttpError } from '../lib/errors';
 import type { Log } from '../lib/logger';
 import type { Models } from '../models';
@@ -27,6 +29,7 @@ export const MESSAGES_PAGE_SIZE = 50;
 const FAILED_REPLY = 'Sorry, I couldn’t make that change because something went wrong on my side. Nothing on your page was changed. Please try again.';
 
 interface Deps {
+  db: Db;
   models: Pick<Models, 'messages' | 'unsupportedRequests'>;
   pageService: PageService;
   revisionService: RevisionService;
@@ -35,7 +38,7 @@ interface Deps {
   log: Log;
 }
 
-export function createAssistantService({ models, pageService, revisionService, createResponse, log }: Deps) {
+export function createAssistantService({ db, models, pageService, revisionService, createResponse, log }: Deps) {
   const { messages, unsupportedRequests } = models;
   /** Pages with an assistant turn in progress. One at a time per page. */
   const busyPages = new Set<string>();
@@ -72,26 +75,28 @@ export function createAssistantService({ models, pageService, revisionService, c
         throw new HttpError(502, 'assistant_failed', describeModelError(error));
       }
 
-      let reply = result.reply;
-      let saved: CommitResponse = { page: pageService.get(pageId), revision: null };
-      if (result.ops.length) {
-        try {
-          saved = pageService.applyOps(pageId, result.ops, 'assistant');
-        } catch (error) {
-          if (!(error instanceof ValidationError)) throw error;
-          reply = 'Your page changed while I was working, so I didn’t apply my edits. Please ask me again.';
+      return transaction(db, () => {
+        let reply = result.reply;
+        let saved: CommitResponse = { page: pageService.get(pageId), revision: null };
+        if (result.ops.length) {
+          try {
+            saved = pageService.applyOps(pageId, result.ops, 'assistant');
+          } catch (error) {
+            if (!(error instanceof ValidationError)) throw error;
+            reply = 'Your page changed while I was working, so I didn’t apply my edits. Please ask me again.';
+          }
         }
-      }
 
-      for (const request of result.unsupported) unsupportedRequests.insert(pageId, request);
-      const answer = messages.insert(pageId, { role: 'assistant', text: reply, revisionId: saved.revision?.id });
+        for (const request of result.unsupported) unsupportedRequests.insert(pageId, request);
+        const answer = messages.insert(pageId, { role: 'assistant', text: reply, revisionId: saved.revision?.id });
 
-      return {
-        page: saved.page,
-        revision: saved.revision,
-        // Only this turn's two messages: the client adds them to the chat it already has.
-        newMessages: [toDTO(mine, null), toDTO(answer, saved.revision)],
-      };
+        return {
+          page: saved.page,
+          revision: saved.revision,
+          // Only this turn's two messages: the client adds them to the chat it already has.
+          newMessages: [toDTO(mine, null), toDTO(answer, saved.revision)],
+        };
+      });
     } finally {
       busyPages.delete(pageId);
     }

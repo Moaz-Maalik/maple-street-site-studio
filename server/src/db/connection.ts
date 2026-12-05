@@ -14,8 +14,13 @@ export function openDb(file: string): Db {
   return db;
 }
 
-/** Runs `fn` in one transaction: everything is saved, or nothing is. */
+/**
+ * Runs `fn` in one transaction: everything is saved, or nothing is.
+ * Inside another transaction it runs as a savepoint: if `fn` throws, only its own
+ * writes are undone, and the outer transaction decides what happens to the rest.
+ */
 export function transaction<T>(db: Db, fn: () => T): T {
+  if (db.isTransaction) return savepoint(db, fn);
   db.exec('BEGIN IMMEDIATE');
   try {
     const result = fn();
@@ -23,6 +28,18 @@ export function transaction<T>(db: Db, fn: () => T): T {
     return result;
   } catch (error) {
     db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+function savepoint<T>(db: Db, fn: () => T): T {
+  db.exec('SAVEPOINT nested');
+  try {
+    const result = fn();
+    db.exec('RELEASE nested');
+    return result;
+  } catch (error) {
+    db.exec('ROLLBACK TO nested; RELEASE nested');
     throw error;
   }
 }
