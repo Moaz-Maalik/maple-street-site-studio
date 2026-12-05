@@ -8,7 +8,7 @@ export function TopBar({ businessName, onOpenHistory }: { businessName: string; 
         <span className="topbar__logo" aria-hidden>
           ◐
         </span>
-        <div>
+        <div className="topbar__title">
           <div className="topbar__name">{businessName}</div>
           <div className="topbar__product">Site Studio</div>
         </div>
