@@ -54,4 +54,29 @@ describe('revisionService', () => {
     expect(revision!.source).toBe('restore');
     expect(page.doc.sections.map((s) => s.id)).toContain('photos');
   });
+
+  it('marks what is undone correctly through undo, redo and undo again', () => {
+    const { pageService, revisionService } = setup();
+    const heading = (sectionId: string, text: string): Op[] => [{ op: 'update_section', sectionId, props: { heading: text } }];
+    const a = pageService.applyOps(PAGE, heading('about', 'A')).revision!;
+    const b = pageService.applyOps(PAGE, heading('menu', 'B')).revision!;
+    const c = pageService.applyOps(PAGE, heading('contact', 'C')).revision!;
+
+    const undoA = revisionService.undo(PAGE, a.id).revision!; // A undone
+    const undoB = revisionService.undo(PAGE, b.id).revision!;
+    const redoB = revisionService.undo(PAGE, undoB.id).revision!; // B back in effect
+    const undoC = revisionService.undo(PAGE, c.id).revision!;
+    const redoC = revisionService.undo(PAGE, undoC.id).revision!;
+    const undoRedoC = revisionService.undo(PAGE, redoC.id).revision!; // C undone again
+
+    const marker = (id: number) => revisionService.getMany(PAGE, [id]).get(id)!.revertedByRevisionId;
+    expect(marker(a.id)).toBe(undoA.id);
+    expect(marker(b.id)).toBeNull();
+    expect(marker(undoB.id)).toBe(redoB.id);
+    expect(marker(c.id)).toBe(undoC.id);
+    expect(marker(undoC.id)).toBeNull();
+    expect(marker(redoC.id)).toBe(undoRedoC.id);
+    // The batched list agrees with the one-by-one lookups.
+    for (const revision of revisionService.list(PAGE)) expect(revision.revertedByRevisionId).toBe(marker(revision.id));
+  });
 });

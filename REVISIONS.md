@@ -18,6 +18,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 10 | Split the server into routes, controllers, services and models | server | **Done** |
 | 11 | Split the section catalog into one file per type | shared | **Done** |
 | 12 | Add the database indexes back, as a new migration | server | **Done** |
+| 13 | Fix the N+1 queries when listing chat messages and history | server | **Done** |
 
 ---
 
@@ -201,4 +202,26 @@ No other index is needed: `revisions (page_id, version)` is already covered by i
 **Checked:**
 - New tests ([server/test/db/migrations.test.ts](server/test/db/migrations.test.ts)): every query the models make is answered through an index (checked with `EXPLAIN QUERY PLAN`), and an existing version-1 database gets the indexes and keeps its data. Without the migration, exactly those tests fail. 62 tests pass.
 - The real database upgraded to version 2 on restart, with its history intact.
+
+## 13. Fix the N+1 queries when listing chat messages and history
+
+**Why:** Listing chat messages ran one query for the messages, then, for **each** message linked to a change, one query to load the change and at least one more to check "has this change been undone?" (more for undo-of-undo chains). History did the same "undone?" check once per change. Every chat reply paid this too, because it returns the message list.
+
+On a test page with 100 assistant changes (a third undone, some redone):
+
+| | Before | After |
+|---|---|---|
+| `GET /messages` (200 messages) | 246 queries | 6 queries |
+| `GET /revisions` (50 changes) | 71 queries | 5 queries |
+
+It took about 2 ms on SQLite, which runs inside the server process. On Postgres each query is a network round trip, so the same work would be 120–250 ms and would grow with the chat.
+
+**Done:** batch loading (the DataLoader pattern, by hand).
+- `revisionModel.findByIds(pageId, ids)`: all the changes in one `WHERE id IN (…)` query.
+- `revisionModel.findLatestUndosOf(ids)`: the latest undo of each change in one query. The service repeats it once per undo level (undo, redo, …), then follows the chains in memory.
+- `revisionService.getMany()` is used by the chat messages, the chat history sent to the model, and the history list. The number of queries now depends on how deep undo chains go (usually 1–2 levels), not on how many messages there are.
+
+**Considered:** a recursive SQL query (fewest round trips, but harder to read and to move to Postgres), and storing "undone by" on each revision when an undo is saved (fastest reads, but a redo must then update older rows, which adds state to keep correct).
+
+**Checked:** a test counts queries and fails if listing 30 changes takes more queries than listing 6. Another test checks the "undone by" markers through undo → redo → undo again, and that the batched list matches one-by-one lookups. 65 tests pass.
 

@@ -11,7 +11,7 @@ export function setup({ file = ':memory:', createResponse = null }: { file?: str
   const db = openDb(file);
   const services = createServices({ db, createResponse, log: silentLog });
   seedSamplePage(services.pageService);
-  return { ...services, services, models: createModels(db) };
+  return { ...services, services, models: createModels(db), db };
 }
 
 type Item =

@@ -10,6 +10,8 @@ import type { Revision } from '../models/revision.model';
 import type { PageService } from './page.service';
 
 export const REVISIONS_PAGE_SIZE = 50;
+/** Safety limit when following undo → redo → undo … chains. */
+const MAX_UNDO_CHAIN = 50;
 
 interface Deps {
   models: Pick<Models, 'revisions'>;
@@ -20,13 +22,19 @@ export function createRevisionService({ models, pageService }: Deps) {
   const { revisions } = models;
 
   function get(pageId: string, revisionId: number): RevisionDTO {
-    return toDTO(find(pageId, revisionId));
+    return toDTOs([find(pageId, revisionId)])[0]!;
+  }
+
+  /** Several revisions by id, in a fixed number of queries however many there are. */
+  function getMany(pageId: string, revisionIds: number[]): Map<number, RevisionDTO> {
+    const dtos = toDTOs(revisions.findByIds(pageId, [...new Set(revisionIds)]));
+    return new Map(dtos.map((dto) => [dto.id, dto]));
   }
 
   /** Newest first, one page of results at a time. */
   function list(pageId: string, { before, limit = REVISIONS_PAGE_SIZE }: { before?: number; limit?: number } = {}): RevisionDTO[] {
     pageService.get(pageId); // 404 for an unknown page, rather than an empty list
-    return revisions.list(pageId, { before, limit }).map(toDTO);
+    return toDTOs(revisions.list(pageId, { before, limit }));
   }
 
   /** Reverses just this one change, keeping later edits elsewhere on the page. */
@@ -71,16 +79,34 @@ export function createRevisionService({ models, pageService }: Deps) {
     return doc;
   }
 
-  /** The undo currently in effect for a revision. An undo that was itself undone doesn't count. */
-  function activeUndoOf(revisionId: number, depth = 0): number | null {
-    if (depth > 50) return null;
-    const undoId = revisions.findLatestUndoOf(revisionId);
-    if (undoId === null) return null;
-    return activeUndoOf(undoId, depth + 1) === null ? undoId : null;
+  /**
+   * For each revision, the undo currently in effect, if any. An undo that was itself
+   * undone (a redo) doesn't count, so this follows chains: change ← undo ← redo ← …
+   *
+   * Batched to avoid one query per revision (N+1): each round looks up the latest undo
+   * of every revision found so far in one query. Most chains are 1–2 long.
+   */
+  function activeUndos(revisionIds: number[]): Map<number, number | null> {
+    const latestUndo = new Map<number, number>();
+    let lookUp = revisionIds;
+    for (let round = 0; lookUp.length > 0 && round < MAX_UNDO_CHAIN; round++) {
+      const found = revisions.findLatestUndosOf(lookUp);
+      for (const [target, undo] of found) latestUndo.set(target, undo);
+      lookUp = [...found.values()];
+    }
+
+    // Walk each chain in memory: an undo is in effect unless it was undone itself.
+    const activeUndoOf = (revisionId: number, depth = 0): number | null => {
+      const undo = latestUndo.get(revisionId);
+      if (undo === undefined || depth >= MAX_UNDO_CHAIN) return null;
+      return activeUndoOf(undo, depth + 1) === null ? undo : null;
+    };
+    return new Map(revisionIds.map((id) => [id, activeUndoOf(id)]));
   }
 
-  function toDTO(revision: Revision): RevisionDTO {
-    return {
+  function toDTOs(list: Revision[]): RevisionDTO[] {
+    const undoneBy = activeUndos(list.map((revision) => revision.id));
+    return list.map((revision) => ({
       id: revision.id,
       version: revision.version,
       source: revision.source,
@@ -88,11 +114,11 @@ export function createRevisionService({ models, pageService }: Deps) {
       createdAt: revision.createdAt,
       changes: revision.changes,
       revertsRevisionId: revision.revertsRevisionId,
-      revertedByRevisionId: activeUndoOf(revision.id),
-    };
+      revertedByRevisionId: undoneBy.get(revision.id) ?? null,
+    }));
   }
 
-  return { get, list, undo, restore };
+  return { get, getMany, list, undo, restore };
 }
 
 export type RevisionService = ReturnType<typeof createRevisionService>;

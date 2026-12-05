@@ -35,7 +35,7 @@ export function createAssistantService({ models, pageService, revisionService, c
 
   function listMessages(pageId: string): ChatMessageDTO[] {
     pageService.get(pageId); // 404 for an unknown page
-    return messages.listRecent(pageId, MESSAGES_SHOWN).map((message) => toDTO(pageId, message));
+    return withChanges(pageId, messages.listRecent(pageId, MESSAGES_SHOWN));
   }
 
   async function chat(pageId: string, message: string): Promise<ChatResponse> {
@@ -85,20 +85,25 @@ export function createAssistantService({ models, pageService, revisionService, c
 
   /** Earlier messages for the model. Assistant replies also say what they changed. */
   function recentHistory(pageId: string): HistoryTurn[] {
-    return messages.listRecent(pageId, HISTORY_TURNS).map((message) => {
-      const change = message.revisionId ? revisionService.get(pageId, message.revisionId) : null;
-      return { role: message.role, text: change ? `${message.text}\n(Changes made: ${change.summary})` : message.text };
-    });
+    return withChanges(pageId, messages.listRecent(pageId, HISTORY_TURNS)).map((message) => ({
+      role: message.role,
+      text: message.change ? `${message.text}\n(Changes made: ${message.change.summary})` : message.text,
+    }));
   }
 
-  function toDTO(pageId: string, message: Message): ChatMessageDTO {
-    return {
+  /** Attaches each message's change, loading all of them in one batch (not one query per message). */
+  function withChanges(pageId: string, list: Message[]): ChatMessageDTO[] {
+    const changes = revisionService.getMany(
+      pageId,
+      list.flatMap((message) => (message.revisionId ? [message.revisionId] : [])),
+    );
+    return list.map((message) => ({
       id: message.id,
       role: message.role,
       text: message.text,
       createdAt: message.createdAt,
-      change: message.revisionId ? revisionService.get(pageId, message.revisionId) : null,
-    };
+      change: (message.revisionId && changes.get(message.revisionId)) || null,
+    }));
   }
 
   return { listMessages, chat };

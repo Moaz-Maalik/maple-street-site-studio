@@ -41,6 +41,15 @@ export function createRevisionModel(db: Db) {
       return row && toRevision(row);
     },
 
+    /** Several revisions in one query. Ids that don't exist are left out. */
+    findByIds(pageId: string, ids: number[]): Revision[] {
+      if (ids.length === 0) return [];
+      const rows = db
+        .prepare(`SELECT ${SUMMARY_COLUMNS} FROM revisions WHERE page_id = ? AND id IN (${placeholders(ids)})`)
+        .all(pageId, ...ids) as unknown as RevisionRow[];
+      return rows.map(toRevision);
+    },
+
     /** Newest first. Pass the oldest version you already have as `before` to get the next page. */
     list(pageId: string, { before, limit }: { before?: number; limit: number }): Revision[] {
       const rows = db
@@ -59,12 +68,16 @@ export function createRevisionModel(db: Db) {
       return row && JSON.parse(row.doc);
     },
 
-    /** Id of the most recent revision that undid `revisionId`, if any. */
-    findLatestUndoOf(revisionId: number): number | null {
-      const row = db
-        .prepare('SELECT id FROM revisions WHERE reverts_revision_id = ? ORDER BY id DESC LIMIT 1')
-        .get(revisionId) as { id: number } | undefined;
-      return row?.id ?? null;
+    /** For each of `revisionIds` that was undone: the id of its most recent undo. One query. */
+    findLatestUndosOf(revisionIds: number[]): Map<number, number> {
+      if (revisionIds.length === 0) return new Map();
+      const rows = db
+        .prepare(
+          `SELECT reverts_revision_id AS target, MAX(id) AS undo FROM revisions
+           WHERE reverts_revision_id IN (${placeholders(revisionIds)}) GROUP BY reverts_revision_id`,
+        )
+        .all(...revisionIds) as { target: number; undo: number }[];
+      return new Map(rows.map((row) => [row.target, row.undo]));
     },
 
     insert(revision: NewRevision): number {
@@ -90,6 +103,9 @@ export function createRevisionModel(db: Db) {
 }
 
 export type RevisionModel = ReturnType<typeof createRevisionModel>;
+
+/** "?, ?, ?" for an IN (…) list. */
+const placeholders = (values: unknown[]) => values.map(() => '?').join(', ');
 
 function toRevision(row: RevisionRow): Revision {
   return {
