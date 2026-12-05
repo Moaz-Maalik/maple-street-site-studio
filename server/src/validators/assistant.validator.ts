@@ -8,3 +8,8 @@ export const listMessagesQuery = z.object({
 export const chatBody = z.object({
   message: z.string().trim().min(1, 'Type a message first').max(1000),
 });
+
+export const chatHeaders = z.object({
+  /** Optional. A retry with the same key gets the first result back instead of running the turn again. */
+  'idempotency-key': z.string().min(1).max(255).optional(),
+});

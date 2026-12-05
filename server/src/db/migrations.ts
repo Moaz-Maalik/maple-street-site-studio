@@ -49,4 +49,14 @@ export const MIGRATIONS: string[] = [
   -- Unsupported requests for a page, newest first.
   CREATE INDEX unsupported_requests_by_page ON unsupported_requests (page_id, id);
   `,
+
+  // Retrying a chat request mustn't run the assistant turn twice.
+  `
+  -- On an assistant reply: the message it answers.
+  ALTER TABLE chat_messages ADD COLUMN reply_to_id INTEGER REFERENCES chat_messages(id);
+  -- On the reply of a completed turn: the request's Idempotency-Key. A retry with the
+  -- same key gets this turn back instead of running it again.
+  ALTER TABLE chat_messages ADD COLUMN request_id TEXT;
+  CREATE UNIQUE INDEX chat_messages_by_request ON chat_messages (page_id, request_id);
+  `,
 ];

@@ -12,7 +12,7 @@ const indexNames = (db: DatabaseSync) =>
     .sort();
 
 describe('database migrations', () => {
-  it('upgrades an existing database: adds the indexes and keeps the data', () => {
+  it('upgrades an existing database and keeps the data', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'site-studio-')), 'old.db');
     const old = new DatabaseSync(file);
     old.exec(MIGRATIONS[0]!);
@@ -22,7 +22,12 @@ describe('database migrations', () => {
 
     const db = openDb(file);
     expect((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(MIGRATIONS.length);
-    expect(indexNames(db)).toEqual(['chat_messages_by_page', 'revisions_by_reverted_revision', 'unsupported_requests_by_page']);
+    expect(indexNames(db)).toEqual([
+      'chat_messages_by_page',
+      'chat_messages_by_request',
+      'revisions_by_reverted_revision',
+      'unsupported_requests_by_page',
+    ]);
     expect(db.prepare('SELECT name FROM pages').all()).toEqual([{ name: 'Bakery' }]);
   });
 
@@ -34,6 +39,8 @@ describe('database migrations', () => {
     'SELECT doc FROM revisions WHERE page_id = ? AND version = ?',
     'SELECT id FROM revisions WHERE reverts_revision_id = ? ORDER BY id DESC LIMIT 1',
     'SELECT * FROM chat_messages WHERE page_id = ? ORDER BY id DESC LIMIT ?',
+    'SELECT * FROM chat_messages WHERE page_id = ? AND id = ?',
+    'SELECT * FROM chat_messages WHERE page_id = ? AND request_id = ?',
     'SELECT * FROM unsupported_requests WHERE page_id = ? ORDER BY id DESC',
   ])('uses an index for: %s', (query) => {
     const db = openDb(':memory:');

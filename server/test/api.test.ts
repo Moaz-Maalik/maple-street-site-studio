@@ -15,10 +15,10 @@ async function start(createResponse: CreateResponse | null = scripted(...closeMo
   servers.push(server);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/pages/${SAMPLE_PAGE_ID}`;
-  const call = async (method: string, path = '', body?: unknown) => {
+  const call = async (method: string, path = '', body?: unknown, headers: Record<string, string> = {}) => {
     const res = await fetch(base + path, {
       method,
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     return { status: res.status, body: (await res.json()) as any };
@@ -222,6 +222,46 @@ describe('HTTP API', () => {
     release();
     expect((await chat).body.newMessages.map((m: any) => m.role)).toEqual(['user', 'assistant']);
     expect(JSON.stringify(requests[0]!.input).split('We are closed Mondays now').length - 1).toBe(1);
+  });
+
+  it('returns the first result for a retried request instead of applying it twice', async () => {
+    const { createResponse, requests } = scripted(...closeMondays());
+    const { call } = await start(createResponse);
+    const key = { 'idempotency-key': 'b1d2c3' };
+    const first = await call('POST', '/chat', { message: 'We are closed Mondays now' }, key);
+    const retry = await call('POST', '/chat', { message: 'We are closed Mondays now' }, key);
+    expect(retry.status).toBe(200);
+    expect(retry.body.newMessages).toEqual(first.body.newMessages);
+    expect(retry.body.revision).toEqual(first.body.revision);
+    expect(retry.body.page.version).toBe(2); // applied once
+    expect(requests).toHaveLength(2); // the model's two rounds for the first request only
+    expect((await call('GET', '/messages')).body.items).toHaveLength(2);
+  });
+
+  it('rejects a reused request key with a different message', async () => {
+    const { call } = await start();
+    const key = { 'idempotency-key': 'b1d2c3' };
+    await call('POST', '/chat', { message: 'We are closed Mondays now' }, key);
+    const res = await call('POST', '/chat', { message: 'And Tuesdays' }, key);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('conflict');
+  });
+
+  it('runs a retried request again when the first attempt failed', async () => {
+    const script = scripted(...closeMondays()).createResponse;
+    let failed = false;
+    const { call } = await start(async (req) => {
+      if (!failed) {
+        failed = true;
+        throw new Error('network down');
+      }
+      return script(req);
+    });
+    const key = { 'idempotency-key': 'b1d2c3' };
+    expect((await call('POST', '/chat', { message: 'We are closed Mondays now' }, key)).status).toBe(502);
+    const retry = await call('POST', '/chat', { message: 'We are closed Mondays now' }, key);
+    expect(retry.status).toBe(200);
+    expect(retry.body.page.version).toBe(2);
   });
 
   it('records unsupported requests for the product team', async () => {

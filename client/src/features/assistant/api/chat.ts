@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import type { ChatMessageDTO, Paginated } from '@site-studio/shared';
 import { api, errorMessage } from '../../../lib/api-client';
@@ -32,8 +33,16 @@ function updateLatest(pages: ChatPages | undefined, update: (latest: ChatMessage
  */
 export function useSendMessage() {
   const queryClient = useQueryClient();
+  // The request key of the last message sent, until it succeeds. If it failed, sending the
+  // same text again reuses the key: had the first request reached the server after all,
+  // the server returns that result instead of making the change twice.
+  const attempt = useRef<{ text: string; requestId: string } | null>(null);
+
   return useMutation({
-    mutationFn: (text: string) => api.chat(PAGE_ID, text),
+    mutationFn: (text: string) => {
+      if (attempt.current?.text !== text) attempt.current = { text, requestId: crypto.randomUUID() };
+      return api.chat(PAGE_ID, text, attempt.current.requestId);
+    },
     onMutate: (text) => {
       // Show her message straight away.
       const mine: ChatMessageDTO = { id: -Date.now(), role: 'user', text, createdAt: new Date().toISOString(), change: null };
@@ -41,9 +50,15 @@ export function useSendMessage() {
       return { tempId: mine.id };
     },
     onSuccess: (res, _text, context) => {
-      // Swap the temporary message for the saved one, and add the reply.
+      attempt.current = null;
+      // Swap the temporary message for the saved ones. A retried request can return
+      // messages the chat already reloaded, so those aren't added twice.
+      const saved = new Set(res.newMessages.map((m) => m.id));
       queryClient.setQueryData<ChatPages>(queryKeys.messages, (pages) =>
-        updateLatest(pages, (latest) => [...latest.filter((m) => m.id !== context.tempId), ...res.newMessages]),
+        updateLatest(pages, (latest) => [
+          ...latest.filter((m) => m.id !== context.tempId && !saved.has(m.id)),
+          ...res.newMessages,
+        ]),
       );
       queryClient.setQueryData(queryKeys.page, res.page);
       if (res.revision) {

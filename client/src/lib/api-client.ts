@@ -21,12 +21,12 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      headers: body === undefined ? headers : { 'content-type': 'application/json', ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -49,7 +49,9 @@ export const api = {
   messages: (id: string, before?: number) =>
     request<Paginated<ChatMessageDTO>>('GET', `${page(id)}/messages${before ? `?before=${before}` : ''}`),
   ops: (id: string, ops: Op[]) => request<CommitResponse>('POST', `${page(id)}/ops`, { ops }),
-  chat: (id: string, message: string) => request<ChatResponse>('POST', `${page(id)}/chat`, { message }),
+  /** `requestId` is sent as the Idempotency-Key: a retry with the same key isn't applied twice. */
+  chat: (id: string, message: string, requestId: string) =>
+    request<ChatResponse>('POST', `${page(id)}/chat`, { message }, { 'idempotency-key': requestId }),
   undo: (id: string, revisionId: number) =>
     request<CommitResponse>('POST', `${page(id)}/revisions/${revisionId}/undo`),
   restore: (id: string, revisionId: number) =>

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { parse } from '../lib/validate';
 import type { AssistantService } from '../services/assistant.service';
-import { chatBody, listMessagesQuery } from '../validators/assistant.validator';
+import { chatBody, chatHeaders, listMessagesQuery } from '../validators/assistant.validator';
 
 type PageRequest = Request<{ pageId: string }>;
 
@@ -14,7 +14,8 @@ export function createAssistantController(assistantService: AssistantService) {
 
     async chat(req: PageRequest, res: Response) {
       const { message } = parse(chatBody, req.body);
-      res.json(await assistantService.chat(req.params.pageId, message));
+      const { 'idempotency-key': requestId } = parse(chatHeaders, req.headers);
+      res.json(await assistantService.chat(req.params.pageId, message, { requestId }));
     },
   };
 }

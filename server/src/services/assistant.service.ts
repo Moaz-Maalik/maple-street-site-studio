@@ -16,7 +16,7 @@ import {
 import { describeModelError } from '../ai/openai.client';
 import { runAssistant, type CreateResponse, type HistoryTurn } from '../ai/tool-loop';
 import { transaction, type Db } from '../db/connection';
-import { HttpError } from '../lib/errors';
+import { conflict, HttpError } from '../lib/errors';
 import type { Log } from '../lib/logger';
 import type { Models } from '../models';
 import type { Message } from '../models/message.model';
@@ -56,10 +56,17 @@ export function createAssistantService({ db, models, pageService, revisionServic
     return { items: withChanges(pageId, items), nextBefore: rows.length > limit ? items[0]!.id : null };
   }
 
-  async function chat(pageId: string, message: string): Promise<ChatResponse> {
+  /**
+   * One assistant turn. `requestId` is the request's Idempotency-Key: if a turn with
+   * that key already completed (her browser didn't get the response and sent it again),
+   * that turn is returned instead of being run, and applied, a second time.
+   */
+  async function chat(pageId: string, message: string, { requestId }: { requestId?: string } = {}): Promise<ChatResponse> {
     if (!createResponse) {
       throw new HttpError(503, 'assistant_unavailable', 'The assistant is off. Add OPENAI_API_KEY to .env and restart.');
     }
+    const completed = requestId ? completedTurn(pageId, requestId, message) : null;
+    if (completed) return completed;
     if (busyPages.has(pageId)) {
       throw new HttpError(429, 'busy', 'The assistant is still working on your last request.');
     }
@@ -77,8 +84,9 @@ export function createAssistantService({ db, models, pageService, revisionServic
         result = await runAssistant(createResponse, { businessName: page.name, doc: page.doc, history, message });
       } catch (error) {
         log('assistant call failed', error);
-        // A reply in the chat says what happened (the toast gives the exact reason).
-        messages.insert(pageId, { role: 'assistant', text: FAILED_REPLY });
+        // A reply in the chat says what happened (the toast gives the exact reason). It isn't
+        // linked to the request, so retrying the same request runs the turn again.
+        messages.insert(pageId, { role: 'assistant', text: FAILED_REPLY, replyToId: mine.id });
         throw new HttpError(502, 'assistant_failed', describeModelError(error));
       }
 
@@ -95,7 +103,13 @@ export function createAssistantService({ db, models, pageService, revisionServic
         }
 
         for (const request of result.unsupported) unsupportedRequests.insert(pageId, request);
-        const answer = messages.insert(pageId, { role: 'assistant', text: reply, revisionId: saved.revision?.id });
+        const answer = messages.insert(pageId, {
+          role: 'assistant',
+          text: reply,
+          revisionId: saved.revision?.id,
+          replyToId: mine.id,
+          requestId,
+        });
 
         return {
           page: saved.page,
@@ -107,6 +121,16 @@ export function createAssistantService({ db, models, pageService, revisionServic
     } finally {
       busyPages.delete(pageId);
     }
+  }
+
+  /** The saved result of the turn that completed with this Idempotency-Key, if any. */
+  function completedTurn(pageId: string, requestId: string, message: string): ChatResponse | null {
+    const answer = messages.findByRequestId(pageId, requestId);
+    if (!answer) return null;
+    const mine = messages.findById(pageId, answer.replyToId!)!;
+    if (mine.text !== message) throw conflict('This request was already sent with a different message.');
+    const [mineDTO, answerDTO] = withChanges(pageId, [mine, answer]);
+    return { page: pageService.get(pageId), revision: answerDTO!.change, newMessages: [mineDTO!, answerDTO!] };
   }
 
   /** Earlier messages for the model. Assistant replies also say what they changed. */
