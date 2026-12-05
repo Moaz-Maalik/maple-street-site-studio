@@ -1,0 +1,21 @@
+/* The assistant chat. */
+
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 12px 0; }
+.chat__messages { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.chat__empty { color: var(--ink-soft); padding: 8px 4px; }
+.bubble { max-width: 92%; padding: 10px 12px; border-radius: 14px; overflow-wrap: anywhere; }
+.bubble p { margin: 0 0 6px; }
+.bubble p:last-child { margin: 0; }
+.bubble--user { align-self: flex-end; background: var(--ink); color: #fff; border-bottom-right-radius: 4px; }
+.bubble--assistant { align-self: flex-start; background: var(--assist-soft); border-bottom-left-radius: 4px; }
+.bubble--typing { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); }
+.dots { display: inline-flex; gap: 3px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--assist); animation: pulse 1s infinite; }
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+.chat__composer { border-top: 1px solid var(--line); padding: 10px 0 12px; background: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chip { border: 1px solid var(--assist); color: var(--assist); background: #fff; border-radius: 999px; padding: 5px 10px; font-size: 13px; text-align: left; }
+.chip:hover:not(:disabled) { background: var(--assist-soft); }
+.composer { display: flex; gap: 8px; align-items: flex-end; }
+.composer textarea { flex: 1; border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; resize: none; font-size: 16px; }

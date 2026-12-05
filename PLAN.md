@@ -49,7 +49,7 @@ It's **one repo**: an npm-workspaces monorepo with a single `npm install`. There
 |---|---|---|
 | **`shared/`** | Only code both sides run: section catalog (zod schemas), the 4 operations and `applyOp()`, page validation, API types, sample page | Front end and server must agree **exactly** on what a valid page is. One copy, imported by both, so the browser can apply an edit instantly (optimistic) and the server re-checks it the same way. No duplication, no drift. |
 | **`server/`** | Express API, SQLite storage, revision history with "what changed" diffs and selective undo, the AI assistant loop | The API key must never reach the browser. Saving has to happen on the server so work survives (and so a phone and a laptop see the same page). |
-| **`client/`** | React app (Vite) with TanStack Query for server data: page preview, tap-to-edit forms, chat, history | The brief requires React. |
+| **`client/`** | React app (Vite), organised by feature (page, editor, assistant, history) with a small UI kit; TanStack Query for server data, Zustand for toasts and highlight | The brief requires React. |
 
 Everything is TypeScript.
 
@@ -207,5 +207,6 @@ Decisions:
 | 7 | `client/`: assistant chat, change cards, history, undo/restore, mobile layout | ✅ done |
 | 8 | Docker, README, NOTES.md (the one-page write-up), browser click-through | ✅ done (Docker image build not yet run) |
 | 9 | Review changes: TanStack Query, history paging, simpler shared/, eval (see REVISIONS.md) | ✅ done |
+| 10 | Client restructure: feature folders, UI kit, state in the right places (see REVISIONS.md) | ✅ done |
 
 **Git:** I'll stop at "ready for verification". I won't make any commits. The brief wants a real commit history, so once you've reviewed it, commit in logical steps (roughly one per row above).

@@ -4,7 +4,7 @@
  * Everything the owner can do by hand, and everything the assistant can do, is
  * bounded by these definitions. A new kind of section (or a new field on an
  * existing one) is a code change: add an entry here, add a renderer in
- * client/src/site/views.tsx (TypeScript fails the build until you do), and
+ * client/src/features/page/sections/ (TypeScript fails the build until you do), and
  * the editor form, the AI tool catalog and validation all pick it up.
  */
 import { z } from 'zod';

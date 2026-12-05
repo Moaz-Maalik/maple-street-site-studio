@@ -10,7 +10,7 @@
 
 ## Choices and assumptions
 
-- **TypeScript everywhere, one repo with three parts:** `shared` (the rules, used by both browser and server), `server` (Express, SQLite, AI) and `client` (React, with TanStack Query for server data).
+- **TypeScript everywhere, one repo with three parts:** `shared` (the rules, used by both browser and server), `server` (Express, SQLite, AI) and `client` (React, organised by feature; TanStack Query for server data, two small Zustand stores for toasts and highlights, no React context of our own).
 - **AI changes apply straight away, with one-tap Undo**, instead of asking her to approve each one, because the brief says she watches the page change. Each AI reply is one change with one Undo, and the changed sections are highlighted.
 - **"What changed" comes from comparing the page before and after**, not from what the AI says it did.
 - **Undo reverses just that one change**, so her later edits elsewhere stay. If it would overwrite later work, it says so instead. History is never deleted; going back to an old version adds a new one.

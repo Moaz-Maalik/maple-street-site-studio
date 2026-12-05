@@ -61,9 +61,26 @@ shared/   Code both sides run: the section catalog (zod schemas + form specs), t
           The browser and the server import the same code, so they can never disagree.
 server/   Express API, SQLite storage with full revision history, "what changed" diffs and
           selective undo (history/), and the assistant (ai/: prompt, tools, tool loop).
-client/   React (Vite) editor. Server data through TanStack Query (queries.ts); the page
-          as visitors see it (site/), manual editing (editor/), chat and history (panel/).
+client/   React (Vite) editor, organised by feature (see below).
 ```
+
+**Client layout.** Features never import each other; `app/` is where they're put together.
+
+```
+client/src/
+  app/            App shell: providers, layout (top bar, side panel), global styles
+  components/ui/  Small UI kit: Button, Sheet, Pill, Notice, Toaster
+  features/
+    page/         The page canvas and how each section type looks (sections/, one file per type)
+    editor/       Editing by hand: useEditor(), the edit sheet, the add-section picker
+    assistant/    The chat
+    history/      History, undo/redo and restore, change cards
+  lib/            API client, query client and keys
+  stores/         Toasts and section highlight (Zustand)
+  hooks/, utils/  Small shared helpers
+```
+
+State lives in three places: **server data** (page, chat, history) in TanStack Query, **shared UI state** (toasts, highlight) in two small Zustand stores, and **local UI state** (the open form, the active tab) in `useState`. There's no React context of our own.
 
 **The schema is the contract.** A page is an ordered list of typed sections (`hero`, `text`, `menu`, `gallery`, `hours`, `contact`, `banner`). There are exactly four ways to change one:
 
@@ -79,7 +96,7 @@ Every change, manual or AI, goes through the same `applyOp()` and is re-validate
 ### Adding a new kind of section (developer task)
 
 1. Add an entry to `sectionDefinitions` in [shared/src/sections.ts](shared/src/sections.ts): zod schema, defaults, form fields, label and description.
-2. Add its view to [client/src/site/views.tsx](client/src/site/views.tsx). The build fails until you do.
+2. Add a component for it in [client/src/features/page/sections/](client/src/features/page/sections/) and register it in `index.tsx`. The build fails until you do.
 
 The edit form, the "add section" picker, validation, change descriptions and the assistant's catalog and tools all update automatically.
 

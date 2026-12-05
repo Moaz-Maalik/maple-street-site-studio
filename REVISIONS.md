@@ -14,6 +14,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 6 | An eval set for the assistant | server | **Done** (10/10) |
 | 7 | Remove the two `CREATE INDEX` lines from the schema | server | **Done** |
 | 8 | Move the server-only files out of `shared/` (`diff`, `revert`) | shared, server | **Done** |
+| 9 | Restructure the client by feature, add a UI kit, put each kind of state in the right place | client | **Done** |
 
 ---
 
@@ -120,3 +121,21 @@ Moving them makes the rule easy to state in an interview: *shared = the schema, 
 **Not done:** the optional simpler move detection. The current one stays.
 
 **Optional:** `diffDocs` uses a "longest increasing subsequence" so that moving one section reports one move, not every section in between. It's correct but takes time to explain. A simpler rule, "moved = its position changed and it wasn't added or removed", would over-report moves in rare cases.
+
+## 9. Restructure the client by feature, and put each kind of state in the right place
+
+**Why:** The client looked hand-rolled: no shared UI components (raw `<button className="btn btn--small">` everywhere), every feature's API in one `queries.ts`, editor logic inside `App.tsx`, one 326-line stylesheet, and toasts and highlight kept in a React context.
+
+**State audit:**
+
+| State | Kind | Before | Now |
+|---|---|---|---|
+| Page, chat, history | Server state | TanStack Query | TanStack Query, split per feature |
+| Toasts, highlighted sections | Shared UI state | React context (`UiProvider`) | Two small Zustand stores (`stores/`). No provider, components re-render only for what they read, and mutation callbacks can call `toast.error()` without hooks |
+| Open form and its draft, picker, tab, phone panel | Local UI state | `useState` mixed into `App.tsx` | `useState`, with the editor logic in `useEditor()` |
+
+**Done:** the feature-based layout in the README (`app/`, `components/ui/`, `features/{page,editor,assistant,history}`, `lib/`, `stores/`, `hooks/`, `utils/`).
+- Features never import each other. `App.tsx` connects them: for example, the chat gets its change card through a `renderChange` prop, and the editor gets `commit` instead of importing the page's save hook.
+- Section views are one file per type (`features/page/sections/`).
+- CSS is split per layer: global, layout, UI kit, and one file per feature.
+- No ESLint rule enforces the import boundary yet (the repo has no ESLint set-up). That's the next step; for now it's checked by hand.
