@@ -17,7 +17,7 @@ const SOURCE: Record<RevisionSource, { icon: string; label: string }> = {
 
 export function HistoryPanel() {
   const history = useRevisions();
-  const revisions = history.data?.pages.flat() ?? [];
+  const revisions = history.data?.pages.flatMap((page) => page.items) ?? [];
   return (
     <div className="history">
       <p className="history__intro">Every change is saved here. Undo a single change, or put the whole page back the way it was at any point.</p>

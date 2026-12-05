@@ -5,17 +5,13 @@ import { PAGE_ID, queryKeys } from '../../../lib/query-keys';
 import { showOnPage } from '../../../stores/highlight';
 import { toast } from '../../../stores/toasts';
 
-/** Must match the server's page size for GET /revisions. */
-const PAGE_SIZE = 50;
-
 /** Every change to the page, newest first, 50 at a time. */
 export const useRevisions = () =>
   useInfiniteQuery({
     queryKey: queryKeys.revisions,
     queryFn: ({ pageParam }) => api.revisions(PAGE_ID, pageParam),
     initialPageParam: undefined as number | undefined,
-    // A full page means there may be older ones: ask for the versions before the last one we got.
-    getNextPageParam: (last) => (last.length < PAGE_SIZE ? undefined : last.at(-1)!.version),
+    getNextPageParam: (last) => last.nextBefore ?? undefined,
   });
 
 function useRevisionAction(action: 'undo' | 'restore') {

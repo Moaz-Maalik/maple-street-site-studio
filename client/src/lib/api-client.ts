@@ -7,6 +7,7 @@ import type {
   CommitResponse,
   Op,
   PageDTO,
+  Paginated,
   RevisionDTO,
 } from '@site-studio/shared';
 
@@ -44,9 +45,9 @@ const page = (id: string) => `/api/pages/${encodeURIComponent(id)}`;
 export const api = {
   page: (id: string) => request<PageDTO>('GET', page(id)),
   revisions: (id: string, before?: number) =>
-    request<RevisionDTO[]>('GET', `${page(id)}/revisions${before ? `?before=${before}` : ''}`),
+    request<Paginated<RevisionDTO>>('GET', `${page(id)}/revisions${before ? `?before=${before}` : ''}`),
   messages: (id: string, before?: number) =>
-    request<ChatMessageDTO[]>('GET', `${page(id)}/messages${before ? `?before=${before}` : ''}`),
+    request<Paginated<ChatMessageDTO>>('GET', `${page(id)}/messages${before ? `?before=${before}` : ''}`),
   ops: (id: string, ops: Op[]) => request<CommitResponse>('POST', `${page(id)}/ops`, { ops }),
   chat: (id: string, message: string) => request<ChatResponse>('POST', `${page(id)}/chat`, { message }),
   undo: (id: string, revisionId: number) =>

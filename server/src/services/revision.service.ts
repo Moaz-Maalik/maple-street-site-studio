@@ -2,7 +2,7 @@
  * History: listing changes, undoing one change, and restoring an old version.
  * Undo and restore never delete anything; each is saved as a new revision.
  */
-import type { CommitResponse, PageDoc, RevisionDTO } from '@site-studio/shared';
+import type { CommitResponse, PageDoc, Paginated, RevisionDTO } from '@site-studio/shared';
 import { revertChange } from '../lib/revert';
 import { conflict, notFound } from '../lib/errors';
 import type { Models } from '../models';
@@ -32,9 +32,15 @@ export function createRevisionService({ models, pageService }: Deps) {
   }
 
   /** Newest first, one page of results at a time. */
-  function list(pageId: string, { before, limit = REVISIONS_PAGE_SIZE }: { before?: number; limit?: number } = {}): RevisionDTO[] {
+  function list(
+    pageId: string,
+    { before, limit = REVISIONS_PAGE_SIZE }: { before?: number; limit?: number } = {},
+  ): Paginated<RevisionDTO> {
     pageService.get(pageId); // 404 for an unknown page, rather than an empty list
-    return toDTOs(revisions.list(pageId, { before, limit }));
+    // One extra row says whether there are older revisions. Newest first, so it's the last.
+    const rows = revisions.list(pageId, { before, limit: limit + 1 });
+    const items = toDTOs(rows.slice(0, limit));
+    return { items, nextBefore: rows.length > limit ? items.at(-1)!.version : null };
   }
 
   /** Reverses just this one change, keeping later edits elsewhere on the page. */

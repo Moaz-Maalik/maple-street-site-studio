@@ -1,15 +1,12 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import type { ChatMessageDTO } from '@site-studio/shared';
+import type { ChatMessageDTO, Paginated } from '@site-studio/shared';
 import { api, errorMessage } from '../../../lib/api-client';
 import { PAGE_ID, queryKeys } from '../../../lib/query-keys';
 import { showOnPage } from '../../../stores/highlight';
 import { toast } from '../../../stores/toasts';
 
-/** Must match the server's page size for GET /messages. */
-const PAGE_SIZE = 50;
-
 /** Loaded chat pages: pages[0] is the latest, each page is in chat order (oldest first). */
-type ChatPages = InfiniteData<ChatMessageDTO[], number | undefined>;
+type ChatPages = InfiniteData<Paginated<ChatMessageDTO>, number | undefined>;
 
 /** The chat, 50 messages at a time. `messages` is in chat order; `fetchNextPage` loads earlier ones. */
 export const useMessages = () =>
@@ -17,15 +14,15 @@ export const useMessages = () =>
     queryKey: queryKeys.messages,
     queryFn: ({ pageParam }) => api.messages(PAGE_ID, pageParam),
     initialPageParam: undefined as number | undefined,
-    // A full page means there may be earlier messages: ask for the ones before the oldest we have.
-    getNextPageParam: (last) => (last.length < PAGE_SIZE ? undefined : last[0]!.id),
-    select: (data) => data.pages.toReversed().flat(),
+    getNextPageParam: (last) => last.nextBefore ?? undefined,
+    select: (data) => data.pages.toReversed().flatMap((page) => page.items),
   });
 
 /** Changes the latest page of the chat (where new messages go). */
 function updateLatest(pages: ChatPages | undefined, update: (latest: ChatMessageDTO[]) => ChatMessageDTO[]): ChatPages {
-  if (!pages) return { pages: [update([])], pageParams: [undefined] };
-  return { ...pages, pages: [update(pages.pages[0] ?? []), ...pages.pages.slice(1)] };
+  if (!pages) return { pages: [{ items: update([]), nextBefore: null }], pageParams: [undefined] };
+  const [latest, ...older] = pages.pages;
+  return { ...pages, pages: [{ items: update(latest?.items ?? []), nextBefore: latest?.nextBefore ?? null }, ...older] };
 }
 
 /**

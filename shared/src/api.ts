@@ -50,6 +50,12 @@ export interface ChatMessageDTO {
   change: RevisionDTO | null;
 }
 
+/** One page of a list. `nextBefore` is the cursor for the next (older) page, or null if there isn't one. */
+export interface Paginated<T> {
+  items: T[];
+  nextBefore: number | null;
+}
+
 export interface CommitResponse {
   page: PageDTO;
   /** null when the change turned out to be a no-op. */

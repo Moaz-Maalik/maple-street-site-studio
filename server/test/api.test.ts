@@ -41,29 +41,30 @@ describe('HTTP API', () => {
     const { call } = await start();
     for (const toIndex of [1, 2, 3]) await call('POST', '/ops', { ops: [{ op: 'move_section', sectionId: 'hours', toIndex }] });
     const all = await call('GET', '/revisions');
-    expect(all.body.map((r: { version: number }) => r.version)).toEqual([4, 3, 2, 1]);
+    expect(all.body.items.map((r: { version: number }) => r.version)).toEqual([4, 3, 2, 1]);
+    expect(all.body.nextBefore).toBeNull();
     const older = await call('GET', '/revisions?before=3');
-    expect(older.body.map((r: { version: number }) => r.version)).toEqual([2, 1]);
+    expect(older.body.items.map((r: { version: number }) => r.version)).toEqual([2, 1]);
     expect((await call('GET', '/revisions?before=abc')).status).toBe(400);
   });
 
   it('pages through chat messages with ?before=<message id>, in chat order', async () => {
     const { models, call } = await start();
-    for (let i = 1; i <= 120; i++) models.messages.insert(SAMPLE_PAGE_ID, { role: 'user', text: `Message ${i}` });
-    const texts = (body: { text: string }[]) => body.map((m) => m.text);
+    for (let i = 1; i <= 100; i++) models.messages.insert(SAMPLE_PAGE_ID, { role: 'user', text: `Message ${i}` });
+    const texts = (body: { items: { text: string }[] }) => body.items.map((m) => m.text);
 
     const latest = await call('GET', '/messages');
-    expect(latest.body).toHaveLength(50);
-    expect(texts(latest.body).at(0)).toBe('Message 71');
-    expect(texts(latest.body).at(-1)).toBe('Message 120');
+    expect(latest.body.items).toHaveLength(50);
+    expect(texts(latest.body).at(0)).toBe('Message 51');
+    expect(texts(latest.body).at(-1)).toBe('Message 100');
+    expect(latest.body.nextBefore).toBe(latest.body.items[0].id);
 
-    const earlier = await call('GET', `/messages?before=${latest.body[0].id}`);
-    expect(texts(earlier.body).at(0)).toBe('Message 21');
-    expect(texts(earlier.body).at(-1)).toBe('Message 70');
-
-    const earliest = await call('GET', `/messages?before=${earlier.body[0].id}`);
-    expect(earliest.body).toHaveLength(20);
-    expect(texts(earliest.body).at(0)).toBe('Message 1');
+    // Exactly 50 earlier messages: they all come back, and there's no next page.
+    const earlier = await call('GET', `/messages?before=${latest.body.nextBefore}`);
+    expect(earlier.body.items).toHaveLength(50);
+    expect(texts(earlier.body).at(0)).toBe('Message 1');
+    expect(texts(earlier.body).at(-1)).toBe('Message 50');
+    expect(earlier.body.nextBefore).toBeNull();
     expect((await call('GET', '/messages?before=abc')).status).toBe(400);
   });
 
@@ -98,7 +99,7 @@ describe('HTTP API', () => {
     expect(undo.body.page.doc.sections.find((s: any) => s.id === 'hours').props.days.monday.closed).toBe(false);
 
     const messages = await call('GET', '/messages');
-    expect(messages.body[1].change.revertedByRevisionId).toBe(undo.body.revision.id);
+    expect(messages.body.items[1].change.revertedByRevisionId).toBe(undo.body.revision.id);
   });
 
   it('saves several edits from one message as one change, and one Undo reverts them all', async () => {
@@ -199,7 +200,7 @@ describe('HTTP API', () => {
     const res = await call('POST', '/chat', { message: 'We are closed Mondays now' });
     expect(res.status).toBe(502);
     expect(res.body.code).toBe('assistant_failed');
-    const messages = (await call('GET', '/messages')).body;
+    const messages = (await call('GET', '/messages')).body.items;
     expect(messages.map((m: any) => [m.role, m.change])).toEqual([['user', null], ['assistant', null]]);
     expect(messages[0].text).toBe('We are closed Mondays now');
     expect(messages[1].text).toMatch(/something went wrong/);
@@ -217,7 +218,7 @@ describe('HTTP API', () => {
     const chat = call('POST', '/chat', { message: 'We are closed Mondays now' });
     await new Promise((r) => setTimeout(r, 30));
     // While the model is still thinking, her message is already saved.
-    expect((await call('GET', '/messages')).body.map((m: any) => m.text)).toEqual(['We are closed Mondays now']);
+    expect((await call('GET', '/messages')).body.items.map((m: any) => m.text)).toEqual(['We are closed Mondays now']);
     release();
     expect((await chat).body.newMessages.map((m: any) => m.role)).toEqual(['user', 'assistant']);
     expect(JSON.stringify(requests[0]!.input).split('We are closed Mondays now').length - 1).toBe(1);

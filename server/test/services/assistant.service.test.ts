@@ -11,6 +11,6 @@ describe('assistantService', () => {
 
     await expect(assistantService.chat(PAGE, 'We are closed Mondays now')).rejects.toThrow('disk full');
     expect(pageService.get(PAGE).version).toBe(1);
-    expect(assistantService.listMessages(PAGE).map((m) => m.role)).toEqual(['user']);
+    expect(assistantService.listMessages(PAGE).items.map((m) => m.role)).toEqual(['user']);
   });
 });

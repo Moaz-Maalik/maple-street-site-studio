@@ -10,6 +10,7 @@ import {
   type ChatMessageDTO,
   type ChatResponse,
   type CommitResponse,
+  type Paginated,
   type RevisionDTO,
 } from '@site-studio/shared';
 import { describeModelError } from '../ai/openai.client';
@@ -44,9 +45,15 @@ export function createAssistantService({ db, models, pageService, revisionServic
   const busyPages = new Set<string>();
 
   /** The latest messages in chat order, 50 at a time. `before` (a message id) gets the earlier ones. */
-  function listMessages(pageId: string, { before, limit = MESSAGES_PAGE_SIZE }: { before?: number; limit?: number } = {}): ChatMessageDTO[] {
+  function listMessages(
+    pageId: string,
+    { before, limit = MESSAGES_PAGE_SIZE }: { before?: number; limit?: number } = {},
+  ): Paginated<ChatMessageDTO> {
     pageService.get(pageId); // 404 for an unknown page
-    return withChanges(pageId, messages.listRecent(pageId, { before, limit }));
+    // One extra row says whether there are earlier messages. In chat order, it's the first.
+    const rows = messages.listRecent(pageId, { before, limit: limit + 1 });
+    const items = rows.slice(-limit);
+    return { items: withChanges(pageId, items), nextBefore: rows.length > limit ? items[0]!.id : null };
   }
 
   async function chat(pageId: string, message: string): Promise<ChatResponse> {

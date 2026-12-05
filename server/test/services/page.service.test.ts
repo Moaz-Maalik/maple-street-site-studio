@@ -11,7 +11,7 @@ describe('pageService', () => {
   it('seeds the sample page as version 1', () => {
     const { pageService, revisionService } = setup();
     expect(pageService.get(PAGE).version).toBe(1);
-    expect(revisionService.list(PAGE)).toMatchObject([{ version: 1, source: 'seed' }]);
+    expect(revisionService.list(PAGE).items).toMatchObject([{ version: 1, source: 'seed' }]);
   });
 
   it('records each change as a revision with a description', () => {

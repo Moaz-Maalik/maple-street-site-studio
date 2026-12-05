@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAMPLE_PAGE_ID as PAGE, type Op } from '@site-studio/shared';
+import { SAMPLE_PAGE_ID as PAGE, type Op, type Paginated, type RevisionDTO } from '@site-studio/shared';
 import { HttpError } from '../../src/lib/errors';
 import { setup } from '../helpers';
 
@@ -9,11 +9,15 @@ describe('revisionService', () => {
   it('lists history newest first, a page at a time, with the stored description', () => {
     const { pageService, revisionService } = setup();
     for (let i = 1; i <= 4; i++) pageService.applyOps(PAGE, editHeading(`Heading ${i}`));
+    const versions = (page: Paginated<RevisionDTO>) => [page.items.map((r) => r.version), page.nextBefore];
+
     const first = revisionService.list(PAGE, { limit: 2 });
-    expect(first.map((r) => r.version)).toEqual([5, 4]);
-    expect(first[0]!.changes).toMatchObject([{ details: [{ label: 'Heading', before: 'Heading 3', after: 'Heading 4' }] }]);
-    expect(revisionService.list(PAGE, { before: 4, limit: 2 }).map((r) => r.version)).toEqual([3, 2]);
-    expect(revisionService.list(PAGE, { before: 2, limit: 2 }).map((r) => r.version)).toEqual([1]);
+    expect(versions(first)).toEqual([[5, 4], 4]);
+    expect(first.items[0]!.changes).toMatchObject([{ details: [{ label: 'Heading', before: 'Heading 3', after: 'Heading 4' }] }]);
+    expect(versions(revisionService.list(PAGE, { before: 4, limit: 2 }))).toEqual([[3, 2], 2]);
+    expect(versions(revisionService.list(PAGE, { before: 2, limit: 2 }))).toEqual([[1], null]);
+    // Exactly a full page left: no "load more" that would come back empty.
+    expect(versions(revisionService.list(PAGE, { before: 3, limit: 2 }))).toEqual([[2, 1], null]);
   });
 
   it('undo, redo and the revertedBy marker', () => {
@@ -48,7 +52,7 @@ describe('revisionService', () => {
     const { pageService, revisionService } = setup();
     pageService.applyOps(PAGE, editHeading('A'));
     pageService.applyOps(PAGE, [{ op: 'remove_section', sectionId: 'photos' }]);
-    const seed = revisionService.list(PAGE).at(-1)!;
+    const seed = revisionService.list(PAGE).items.at(-1)!;
     const { page, revision } = revisionService.restore(PAGE, seed.id);
     expect(page.version).toBe(4);
     expect(revision!.source).toBe('restore');
@@ -77,6 +81,6 @@ describe('revisionService', () => {
     expect(marker(undoC.id)).toBeNull();
     expect(marker(redoC.id)).toBe(undoRedoC.id);
     // The batched list agrees with the one-by-one lookups.
-    for (const revision of revisionService.list(PAGE)) expect(revision.revertedByRevisionId).toBe(marker(revision.id));
+    for (const revision of revisionService.list(PAGE).items) expect(revision.revertedByRevisionId).toBe(marker(revision.id));
   });
 });
