@@ -101,6 +101,45 @@ describe('HTTP API', () => {
     expect(messages.body[1].change.revertedByRevisionId).toBe(undo.body.revision.id);
   });
 
+  it('saves several edits from one message as one change, and one Undo reverts them all', async () => {
+    const { call } = await start(
+      scripted(
+        // Three edits in one response, then one more in the next round.
+        reply([
+          toolCall('update_section', { section_id: 'hours', changes: { days: { monday: { closed: true } } } }),
+          toolCall('update_section', { section_id: 'about', changes: { heading: 'Our story' } }),
+          toolCall('add_section', { section_type: 'banner', props: { message: 'Closed December 25', style: 'highlight' }, position: 0 }),
+        ]),
+        reply([toolCall('remove_section', { section_id: 'photos' })]),
+        reply([text('Done: Mondays closed, new heading, a banner, and the photos are gone.')]),
+      ).createResponse,
+    );
+    const before = (await call('GET', '')).body.doc;
+    const chat = await call('POST', '/chat', { message: 'Closed Mondays, rename About, add a Dec 25 banner, drop the photos' });
+    expect(chat.body.page.version).toBe(2); // one change for the whole message
+    expect(chat.body.revision.changes.map((c: any) => [c.kind, c.sectionId]).sort()).toEqual(
+      [['added', expect.any(String)], ['removed', 'photos'], ['updated', 'about'], ['updated', 'hours']].sort(),
+    );
+
+    const undo = await call('POST', `/revisions/${chat.body.revision.id}/undo`);
+    expect(undo.body.page.doc).toEqual(before);
+  });
+
+  it('keeps the valid edits from a message when one of its tool calls is rejected', async () => {
+    const { call } = await start(
+      scripted(
+        reply([
+          toolCall('update_section', { section_id: 'about', changes: { heading: 'Our story' } }),
+          toolCall('update_section', { section_id: 'contact', changes: { email: 'not-an-email' } }),
+        ]),
+        reply([text('I renamed About, but that email address doesn’t look right. Could you check it?')]),
+      ).createResponse,
+    );
+    const chat = await call('POST', '/chat', { message: 'Rename About to Our story and set the email to not-an-email' });
+    expect(chat.body.revision.changes.map((c: any) => c.sectionId)).toEqual(['about']);
+    expect(chat.body.page.doc.sections.find((s: any) => s.id === 'contact').props.email).not.toBe('not-an-email');
+  });
+
   it('returns 409 when an undo would lose later edits', async () => {
     const { call } = await start();
     const first = await call('POST', '/ops', { ops: [{ op: 'update_section', sectionId: 'about', props: { heading: 'A' } }] });

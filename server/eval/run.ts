@@ -111,6 +111,19 @@ const CASES: Case[] = [
     },
   },
   {
+    request: "We're closed on Mondays now, add pumpkin pie to the menu for $30, and put up a banner saying we're closed on December 25",
+    check: (o) => {
+      const added = o.after.sections.filter((s) => !section(o.before, s.id));
+      const items = props(o.after, 'menu').items as { name: string; price: string }[];
+      return [
+        ...onlyChanged(o, { added: 1, updated: ['hours', 'menu'] }),
+        ...expect(props(o.after, 'hours').days?.monday?.closed === true, 'Monday is not closed'),
+        ...expect(items.some((i) => /pumpkin/i.test(i.name) && /30/.test(i.price)), 'no pumpkin pie at $30'),
+        ...expect(added[0]?.type === 'banner' && /25/.test(text(added[0])), 'no banner about the 25th'),
+      ];
+    },
+  },
+  {
     request: 'Remove the photo gallery',
     check: (o) => onlyChanged(o, { removed: ['photos'] }),
   },

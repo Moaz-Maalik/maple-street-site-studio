@@ -45,7 +45,7 @@ No other accounts or paid services are needed.
 ```bash
 npm run dev         # Vite on :5173 (hot reload) + API on :8787
 npm test            # unit + API tests (vitest, scripted model, free)
-npm run eval        # 10 real owner requests against the real model (uses your API key)
+npm run eval        # 11 real owner requests against the real model (uses your API key)
 npm run typecheck   # all three packages
 ```
 

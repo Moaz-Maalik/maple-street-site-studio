@@ -11,7 +11,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 3 | Keep feature folders; rename `client/src/sections/` to `site/` | client | **Done** |
 | 4 | Paginate history and store each revision's `changes` | server, client | **Done** |
 | 5 | Remove `GET /api/pages/:id/unsupported-requests` (no UI used it) | server | **Done** |
-| 6 | An eval set for the assistant | server | **Done** (10/10) |
+| 6 | An eval set for the assistant | server | **Done** (now 11/11, see item 16) |
 | 7 | Remove the two `CREATE INDEX` lines from the schema | server | **Done** |
 | 8 | Move the server-only files out of `shared/` (`diff`, `revert`) | shared, server | **Done** |
 | 9 | Restructure the client by feature, add a UI kit, put each kind of state in the right place | client | **Done** |
@@ -21,6 +21,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 13 | Fix the N+1 queries when listing chat messages and history | server | **Done** |
 | 14 | Paginate the chat messages | server, client | **Done** |
 | 15 | Save her chat message before calling the assistant | server, client | **Done** |
+| 16 | Test several edits in one message | server | **Done** |
 
 ---
 
@@ -249,4 +250,22 @@ It took about 2 ms on SQLite, which runs inside the server process. On Postgres 
 - Requests refused before anything starts (assistant off, busy, empty message) save nothing, as before.
 
 **Checked:** new API tests check that her message is saved while the model is still thinking, that the model sees it once, and that a failure keeps her message plus the failure reply and leaves the page unchanged. Both fail on the old code. In the browser with an invalid API key: both messages shown, the toast gives the reason, the text is back in the box, the page is unchanged, and the messages are still there after a reload. 67 tests pass.
+
+## 16. Test several edits in one message
+
+**Question:** what happens when one message asks for several edits?
+
+**Answer:** the model sends several tool calls in one response, and the loop applies them in order to a working copy of the page. The 8-round limit counts rounds, not tool calls. The whole message is saved as one change, so one Undo reverts all of it.
+
+With the real model:
+
+| Message | Rounds | Tool calls | Result |
+|---|---|---|---|
+| 3 edits (Mondays closed, pumpkin pie, Dec 25 banner) | 2 | 3 in the first round | 3 ops, one change, 4.8 s |
+| 10 edits in one message | 3 | 7 in the first round, then 1 (the move) | 8 ops, one change, 9.2 s |
+
+**Added:**
+- API test: several edits across two rounds become one change, and one Undo brings back the exact page from before.
+- API test: if one tool call in a batch is rejected (a bad email), the valid edits still apply and the bad one doesn't.
+- Eval case: the 3-edit message, checked on the resulting page. The eval is now 11/11. 69 tests pass.
 
