@@ -47,6 +47,26 @@ describe('HTTP API', () => {
     expect((await call('GET', '/revisions?before=abc')).status).toBe(400);
   });
 
+  it('pages through chat messages with ?before=<message id>, in chat order', async () => {
+    const { models, call } = await start();
+    for (let i = 1; i <= 120; i++) models.messages.insert(SAMPLE_PAGE_ID, { role: 'user', text: `Message ${i}` });
+    const texts = (body: { text: string }[]) => body.map((m) => m.text);
+
+    const latest = await call('GET', '/messages');
+    expect(latest.body).toHaveLength(50);
+    expect(texts(latest.body).at(0)).toBe('Message 71');
+    expect(texts(latest.body).at(-1)).toBe('Message 120');
+
+    const earlier = await call('GET', `/messages?before=${latest.body[0].id}`);
+    expect(texts(earlier.body).at(0)).toBe('Message 21');
+    expect(texts(earlier.body).at(-1)).toBe('Message 70');
+
+    const earliest = await call('GET', `/messages?before=${earlier.body[0].id}`);
+    expect(earliest.body).toHaveLength(20);
+    expect(texts(earliest.body).at(0)).toBe('Message 1');
+    expect((await call('GET', '/messages?before=abc')).status).toBe(400);
+  });
+
   it('rejects ops that break the schema with 422 and a readable message', async () => {
     const { call } = await start();
     const res = await call('POST', '/ops', {
@@ -70,8 +90,8 @@ describe('HTTP API', () => {
       source: 'assistant',
       changes: [{ title: 'Opening hours', details: [{ label: 'Monday › Closed', before: 'No', after: 'Yes' }] }],
     });
-    expect(chat.body.messages.map((m: any) => m.role)).toEqual(['user', 'assistant']);
-    expect(chat.body.messages[1].change.id).toBe(chat.body.revision.id);
+    expect(chat.body.newMessages.map((m: any) => m.role)).toEqual(['user', 'assistant']);
+    expect(chat.body.newMessages[1].change.id).toBe(chat.body.revision.id);
 
     const undo = await call('POST', `/revisions/${chat.body.revision.id}/undo`);
     expect(undo.status).toBe(200);

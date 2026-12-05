@@ -4,7 +4,13 @@
  * The whole turn is saved as ONE revision (one Undo). Its ops are re-applied to
  * the latest page, so edits the owner made while the model was thinking are kept.
  */
-import { ValidationError, type ChatMessageDTO, type ChatResponse, type CommitResponse } from '@site-studio/shared';
+import {
+  ValidationError,
+  type ChatMessageDTO,
+  type ChatResponse,
+  type CommitResponse,
+  type RevisionDTO,
+} from '@site-studio/shared';
 import { describeModelError } from '../ai/openai.client';
 import { runAssistant, type CreateResponse, type HistoryTurn } from '../ai/tool-loop';
 import { HttpError } from '../lib/errors';
@@ -16,8 +22,7 @@ import type { RevisionService } from './revision.service';
 
 /** How many earlier messages the model sees. */
 const HISTORY_TURNS = 10;
-/** How many messages the chat panel shows. */
-const MESSAGES_SHOWN = 200;
+export const MESSAGES_PAGE_SIZE = 50;
 
 interface Deps {
   models: Pick<Models, 'messages' | 'unsupportedRequests'>;
@@ -33,9 +38,10 @@ export function createAssistantService({ models, pageService, revisionService, c
   /** Pages with an assistant turn in progress. One at a time per page. */
   const busyPages = new Set<string>();
 
-  function listMessages(pageId: string): ChatMessageDTO[] {
+  /** The latest messages in chat order, 50 at a time. `before` (a message id) gets the earlier ones. */
+  function listMessages(pageId: string, { before, limit = MESSAGES_PAGE_SIZE }: { before?: number; limit?: number } = {}): ChatMessageDTO[] {
     pageService.get(pageId); // 404 for an unknown page
-    return withChanges(pageId, messages.listRecent(pageId, MESSAGES_SHOWN));
+    return withChanges(pageId, messages.listRecent(pageId, { before, limit }));
   }
 
   async function chat(pageId: string, message: string): Promise<ChatResponse> {
@@ -74,10 +80,15 @@ export function createAssistantService({ models, pageService, revisionService, c
       }
 
       for (const request of result.unsupported) unsupportedRequests.insert(pageId, request);
-      messages.insert(pageId, { role: 'user', text: message });
-      messages.insert(pageId, { role: 'assistant', text: reply, revisionId: saved.revision?.id });
+      const mine = messages.insert(pageId, { role: 'user', text: message });
+      const answer = messages.insert(pageId, { role: 'assistant', text: reply, revisionId: saved.revision?.id });
 
-      return { page: saved.page, revision: saved.revision, messages: listMessages(pageId) };
+      return {
+        page: saved.page,
+        revision: saved.revision,
+        // Only this turn's two messages: the client adds them to the chat it already has.
+        newMessages: [toDTO(mine, null), toDTO(answer, saved.revision)],
+      };
     } finally {
       busyPages.delete(pageId);
     }
@@ -85,7 +96,7 @@ export function createAssistantService({ models, pageService, revisionService, c
 
   /** Earlier messages for the model. Assistant replies also say what they changed. */
   function recentHistory(pageId: string): HistoryTurn[] {
-    return withChanges(pageId, messages.listRecent(pageId, HISTORY_TURNS)).map((message) => ({
+    return withChanges(pageId, messages.listRecent(pageId, { limit: HISTORY_TURNS })).map((message) => ({
       role: message.role,
       text: message.change ? `${message.text}\n(Changes made: ${message.change.summary})` : message.text,
     }));
@@ -97,13 +108,11 @@ export function createAssistantService({ models, pageService, revisionService, c
       pageId,
       list.flatMap((message) => (message.revisionId ? [message.revisionId] : [])),
     );
-    return list.map((message) => ({
-      id: message.id,
-      role: message.role,
-      text: message.text,
-      createdAt: message.createdAt,
-      change: (message.revisionId && changes.get(message.revisionId)) || null,
-    }));
+    return list.map((message) => toDTO(message, (message.revisionId && changes.get(message.revisionId)) || null));
+  }
+
+  function toDTO(message: Message, change: RevisionDTO | null): ChatMessageDTO {
+    return { id: message.id, role: message.role, text: message.text, createdAt: message.createdAt, change };
   }
 
   return { listMessages, chat };

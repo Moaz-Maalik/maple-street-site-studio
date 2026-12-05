@@ -19,6 +19,7 @@ Changes collected while reviewing the code. All done on 2026-12-04; typecheck, 5
 | 11 | Split the section catalog into one file per type | shared | **Done** |
 | 12 | Add the database indexes back, as a new migration | server | **Done** |
 | 13 | Fix the N+1 queries when listing chat messages and history | server | **Done** |
+| 14 | Paginate the chat messages | server, client | **Done** |
 
 ---
 
@@ -224,4 +225,15 @@ It took about 2 ms on SQLite, which runs inside the server process. On Postgres 
 **Considered:** a recursive SQL query (fewest round trips, but harder to read and to move to Postgres), and storing "undone by" on each revision when an undo is saved (fastest reads, but a redo must then update older rows, which adds state to keep correct).
 
 **Checked:** a test counts queries and fails if listing 30 changes takes more queries than listing 6. Another test checks the "undone by" markers through undo → redo → undo again, and that the batched list matches one-by-one lookups. 65 tests pass.
+
+## 14. Paginate the chat messages
+
+**Why:** `GET /messages` always returned the latest 200 messages, with no way to see older ones. Every chat reply also sent that whole list back, even though only two messages were new.
+
+**Done:**
+- `GET /messages?before=<message id>`: the latest 50 messages in chat order (oldest first). Pass the oldest id you have to get the 50 before it. This is the same cursor style as history (`?before=<version>`), and it stays correct while new messages arrive, which page numbers wouldn't.
+- `POST /chat` now returns only the turn's two messages (`newMessages`) instead of the whole chat.
+- Client: the chat is an infinite query with a "Load earlier messages" button. A reply is added to the messages already loaded, so earlier pages stay. The chat scrolls to the bottom when a new message arrives, but not when earlier ones load above.
+
+**Checked:** an API test pages through 120 messages (50, 50, 20, in order). In the browser with 120 messages: 50 on load, then 100, then all 120 with the button gone, in order. A real assistant reply was added at the bottom with no duplicate, and after Undo all 122 stayed loaded with the card showing "Undone". 66 tests pass.
 

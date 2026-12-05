@@ -19,15 +19,18 @@ interface Props {
 }
 
 export function ChatPanel({ renderChange, onChanged }: Props) {
-  const messages = useMessages().data ?? [];
+  const chat = useMessages();
+  const messages = chat.data ?? [];
   const sendMessage = useSendMessage();
   const assistantBusy = sendMessage.isPending;
   const [draft, setDraft] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
 
+  // Scroll to the newest message when one arrives (not when earlier ones are loaded above).
+  const newestId = messages.at(-1)?.id;
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages.length, assistantBusy]);
+  }, [newestId, assistantBusy]);
 
   const send = async (text: string) => {
     const message = text.trim();
@@ -44,6 +47,11 @@ export function ChatPanel({ renderChange, onChanged }: Props) {
   return (
     <div className="chat">
       <div className="chat__messages" ref={listRef} aria-live="polite">
+        {chat.hasNextPage && (
+          <Button size="sm" variant="ghost" className="chat__earlier" disabled={chat.isFetchingNextPage} onClick={() => void chat.fetchNextPage()}>
+            {chat.isFetchingNextPage ? 'Loading…' : 'Load earlier messages'}
+          </Button>
+        )}
         {messages.length === 0 && (
           <div className="chat__empty">
             <p>

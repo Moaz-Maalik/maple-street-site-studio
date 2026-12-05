@@ -58,7 +58,8 @@ export interface CommitResponse {
 
 export interface ChatResponse {
   page: PageDTO;
-  messages: ChatMessageDTO[];
+  /** This turn's two messages: hers and the reply. */
+  newMessages: ChatMessageDTO[];
   revision: RevisionDTO | null;
 }
 

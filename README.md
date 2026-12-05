@@ -127,7 +127,7 @@ The edit form, the "add section" picker, validation, change descriptions and the
 | `GET  /api/pages/:id` | Current page + version |
 | `POST /api/pages/:id/ops` | `{ ops: Op[] }`: manual edits, applied to the latest version |
 | `POST /api/pages/:id/chat` | `{ message }`: one assistant turn, saved as one revision |
-| `GET  /api/pages/:id/messages` | Chat history, with each message's change |
+| `GET  /api/pages/:id/messages` | The chat, latest 50 messages in chat order (`?before=<message id>` for earlier ones), with each message's change |
 | `GET  /api/pages/:id/revisions` | History, newest first, 50 at a time (`?before=<version>` for older), with what changed in each |
 | `POST /api/pages/:id/revisions/:rev/undo` | Selective undo of one change (409 if it would lose later work) |
 | `POST /api/pages/:id/revisions/:rev/restore` | Put the whole page back to that version (as a new revision) |

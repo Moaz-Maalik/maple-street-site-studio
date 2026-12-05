@@ -43,6 +43,6 @@ I used Claude to brainstorm first, then made the main decision myself: fix the s
 
 ## How I convinced myself it works
 
-- **65 automated tests** (`npm test`) cover the four operations and their failure cases, the change history and undo, the assistant loop (with a scripted model), the HTTP API, that every database lookup uses an index, and that listing doesn't make one query per item (N+1).
+- **66 automated tests** (`npm test`) cover the four operations and their failure cases, the change history and undo, the assistant loop (with a scripted model), the HTTP API, that every database lookup uses an index, and that listing doesn't make one query per item (N+1).
 - **Tested by hand in a real browser** at desktop and phone sizes.
 - **An eval against the real model** (`npm run eval`): 10 real owner requests, each checked on the resulting page. 10/10 pass on `gpt-5.5`, about 3 s per request.

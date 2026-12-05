@@ -49,6 +49,6 @@ describe('pageService', () => {
     expect(second.pageService.get(PAGE).doc.sections.find((s) => s.id === 'about')!.props).toMatchObject({
       heading: 'Saved for tomorrow',
     });
-    expect(second.models.messages.listRecent(PAGE, 10).map((m) => m.text)).toEqual(['hello']);
+    expect(second.models.messages.listRecent(PAGE, { limit: 10 }).map((m) => m.text)).toEqual(['hello']);
   });
 });

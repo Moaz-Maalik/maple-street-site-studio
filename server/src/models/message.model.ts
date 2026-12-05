@@ -21,20 +21,30 @@ export interface Message {
 
 export function createMessageModel(db: Db) {
   return {
-    insert(pageId: string, message: { role: Role; text: string; revisionId?: number | null }): number {
+    insert(pageId: string, message: { role: Role; text: string; revisionId?: number | null }): Message {
+      const saved = {
+        role: message.role,
+        text: message.text,
+        revisionId: message.revisionId ?? null,
+        createdAt: new Date().toISOString(),
+      };
       const { lastInsertRowid } = db
         .prepare('INSERT INTO chat_messages (page_id, role, text, revision_id, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(pageId, message.role, message.text, message.revisionId ?? null, new Date().toISOString());
-      return Number(lastInsertRowid);
+        .run(pageId, saved.role, saved.text, saved.revisionId, saved.createdAt);
+      return { id: Number(lastInsertRowid), ...saved };
     },
 
-    /** The most recent `limit` messages, oldest first. */
-    listRecent(pageId: string, limit: number): Message[] {
+    /**
+     * The latest `limit` messages, in chat order (oldest first).
+     * Pass the oldest id you already have as `before` to get the messages before it.
+     */
+    listRecent(pageId: string, { before, limit }: { before?: number; limit: number }): Message[] {
       const rows = db
         .prepare(
-          'SELECT * FROM (SELECT * FROM chat_messages WHERE page_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC',
+          `SELECT * FROM (SELECT * FROM chat_messages WHERE page_id = ? AND id < ? ORDER BY id DESC LIMIT ?)
+           ORDER BY id ASC`,
         )
-        .all(pageId, limit) as unknown as MessageRow[];
+        .all(pageId, before ?? Number.MAX_SAFE_INTEGER, limit) as unknown as MessageRow[];
       return rows.map((row) => ({
         id: row.id,
         role: row.role,
