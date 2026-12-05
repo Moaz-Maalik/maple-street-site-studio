@@ -20,6 +20,7 @@ import { transaction, type Db } from '../db/connection';
 import { describeChanges, diffDocs, isEmptyDiff, summarizeChanges } from '../lib/diff';
 import { notFound } from '../lib/errors';
 import type { Models } from '../models';
+import { toRevisionDTO, type NewRevision } from '../models/revision.model';
 
 export interface CommitInput {
   source: RevisionSource;
@@ -72,19 +73,22 @@ export function createPageService({ db, models }: Deps) {
 
       const changes = describeChanges(current.doc, doc);
       const page: PageDTO = { ...current, version: current.version + 1, doc, updatedAt: new Date().toISOString() };
-      const revision = {
+      const revision: NewRevision = {
+        pageId,
         version: page.version,
         source: input.source,
         summary: input.summary ?? summarizeChanges(changes),
+        doc,
+        ops: built.ops ?? [],
         changes,
         revertsRevisionId: input.revertsRevisionId ?? null,
         createdAt: page.updatedAt,
       };
-      const id = revisions.insert({ ...revision, pageId, doc, ops: built.ops ?? [] });
+      const id = revisions.insert(revision);
       pages.update(page);
 
       // A brand-new revision can't have been undone yet.
-      return { page, revision: { ...revision, id, revertedByRevisionId: null } };
+      return { page, revision: toRevisionDTO({ ...revision, id }, null) };
     });
   }
 

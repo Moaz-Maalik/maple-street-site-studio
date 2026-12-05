@@ -1,4 +1,4 @@
-import type { AppliedOp, ChangeItem, PageDoc, RevisionSource } from '@site-studio/shared';
+import type { AppliedOp, ChangeItem, PageDoc, RevisionDTO, RevisionSource } from '@site-studio/shared';
 import type { Db } from '../db/connection';
 
 interface RevisionRow {
@@ -117,5 +117,19 @@ function toRevision(row: RevisionRow): Revision {
     changes: JSON.parse(row.changes),
     revertsRevisionId: row.reverts_revision_id,
     createdAt: row.created_at,
+  };
+}
+
+/** The API shape of a revision. The one place it's built, so a new field can't be missed somewhere. */
+export function toRevisionDTO(revision: Revision, revertedByRevisionId: number | null): RevisionDTO {
+  return {
+    id: revision.id,
+    version: revision.version,
+    source: revision.source,
+    summary: revision.summary,
+    createdAt: revision.createdAt,
+    changes: revision.changes,
+    revertsRevisionId: revision.revertsRevisionId,
+    revertedByRevisionId,
   };
 }

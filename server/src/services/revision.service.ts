@@ -6,7 +6,7 @@ import type { CommitResponse, PageDoc, RevisionDTO } from '@site-studio/shared';
 import { revertChange } from '../lib/revert';
 import { conflict, notFound } from '../lib/errors';
 import type { Models } from '../models';
-import type { Revision } from '../models/revision.model';
+import { toRevisionDTO, type Revision } from '../models/revision.model';
 import type { PageService } from './page.service';
 
 export const REVISIONS_PAGE_SIZE = 50;
@@ -106,16 +106,7 @@ export function createRevisionService({ models, pageService }: Deps) {
 
   function toDTOs(list: Revision[]): RevisionDTO[] {
     const undoneBy = activeUndos(list.map((revision) => revision.id));
-    return list.map((revision) => ({
-      id: revision.id,
-      version: revision.version,
-      source: revision.source,
-      summary: revision.summary,
-      createdAt: revision.createdAt,
-      changes: revision.changes,
-      revertsRevisionId: revision.revertsRevisionId,
-      revertedByRevisionId: undoneBy.get(revision.id) ?? null,
-    }));
+    return list.map((revision) => toRevisionDTO(revision, undoneBy.get(revision.id) ?? null));
   }
 
   return { get, getMany, list, undo, restore };
